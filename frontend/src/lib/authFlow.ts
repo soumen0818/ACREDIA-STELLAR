@@ -1,5 +1,13 @@
 export const DEFAULT_AUTH_REDIRECT = '/dashboard';
 
+export const ALLOWED_AUTH_REDIRECT_PREFIXES = [
+    '/dashboard',
+    '/admin',
+    '/claim',
+    '/credentials/',
+    '/verify',
+] as const;
+
 export type PasswordRequirement = {
     id: string;
     label: string;
@@ -108,6 +116,24 @@ export function getErrorMessage(error: unknown, fallbackMessage: string) {
     return error instanceof Error ? error.message : fallbackMessage;
 }
 
+function hasControlChars(value: string) {
+    for (let i = 0; i < value.length; i += 1) {
+        const code = value.charCodeAt(i);
+        if (code <= 0x1f || code === 0x7f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function isAllowedAuthRedirectPath(pathname: string) {
+    return ALLOWED_AUTH_REDIRECT_PREFIXES.some((prefix) =>
+        prefix.endsWith('/')
+            ? pathname.startsWith(prefix)
+            : pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+}
+
 export function sanitizeAuthRedirect(next: string | null | undefined) {
     if (!next) {
         return DEFAULT_AUTH_REDIRECT;
@@ -124,12 +150,22 @@ export function sanitizeAuthRedirect(next: string | null | undefined) {
     if (
         !decodedNext.startsWith('/') ||
         decodedNext.startsWith('//') ||
-        decodedNext.startsWith('/auth/login') ||
-        // Removed with public signup (Issue #239). Still rejected so a stale
-        // link cannot bounce a signed-in user to a route that no longer exists.
-        decodedNext.startsWith('/auth/register') ||
-        decodedNext.startsWith('/auth/forgot-password') ||
-        decodedNext.startsWith('/auth/reset-password')
+        decodedNext.includes('\\') ||
+        hasControlChars(decodedNext)
+    ) {
+        return DEFAULT_AUTH_REDIRECT;
+    }
+
+    let parsed: URL;
+    try {
+        parsed = new URL(decodedNext, 'https://acredia.invalid');
+    } catch {
+        return DEFAULT_AUTH_REDIRECT;
+    }
+
+    if (
+        parsed.origin !== 'https://acredia.invalid' ||
+        !isAllowedAuthRedirectPath(parsed.pathname)
     ) {
         return DEFAULT_AUTH_REDIRECT;
     }
