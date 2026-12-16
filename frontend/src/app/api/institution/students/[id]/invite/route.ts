@@ -170,7 +170,7 @@ export async function POST(
         const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
             type: 'invite',
             email: student.email,
-            options: { redirectTo: `${origin}/auth/accept-invite?next=/student` },
+            options: { redirectTo: `${origin}/auth/accept-invite?next=/dashboard` },
         });
 
         const inviteLink = linkData?.properties?.action_link ?? null;
