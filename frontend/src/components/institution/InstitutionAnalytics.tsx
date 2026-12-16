@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { captureException } from '@/lib/debug';
-import { safeGetSession } from '@/lib/supabase';
+import { api, ApiAuthError } from '@/lib/client/apiClient';
 import { toast } from 'sonner';
 
 const CHART_HEIGHT = 220;
@@ -69,22 +69,14 @@ export function InstitutionAnalytics() {
     useEffect(() => {
         async function load() {
             try {
-                const {
-                    data: { session },
-                } = await safeGetSession();
-                if (!session?.access_token) {
-                    setLoading(false);
-                    return;
-                }
-                const res = await fetch('/api/institution/analytics', {
-                    headers: { Authorization: `Bearer ${session.access_token}` },
-                });
-                const json = await res.json();
-                if (!res.ok || !json.success) {
-                    throw new Error(json.error ?? 'Failed to load analytics');
-                }
+                const json = await api.get<AnalyticsData & { success: true }>(
+                    '/api/institution/analytics',
+                );
                 setData(json);
             } catch (err) {
+                if (err instanceof ApiAuthError && !err.payload) {
+                    return;
+                }
                 captureException(err, { context: 'InstitutionAnalytics.load' });
                 setError(err instanceof Error ? err.message : 'Failed to load analytics');
             } finally {
@@ -97,21 +89,7 @@ export function InstitutionAnalytics() {
     const handleExport = async () => {
         setExporting(true);
         try {
-            const {
-                data: { session },
-            } = await safeGetSession();
-            if (!session?.access_token) {
-                toast.error('Not authenticated');
-                return;
-            }
-            const res = await fetch('/api/institution/export', {
-                headers: { Authorization: `Bearer ${session.access_token}` },
-            });
-            if (!res.ok) {
-                toast.error('Export failed');
-                return;
-            }
-            const blob = await res.blob();
+            const blob = await api.getBlob('/api/institution/export');
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;

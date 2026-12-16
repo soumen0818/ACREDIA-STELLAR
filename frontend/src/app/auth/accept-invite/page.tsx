@@ -16,6 +16,7 @@ import {
     sanitizeAuthRedirect,
 } from '@/lib/authFlow';
 import { safeGetSession, supabase, updatePassword } from '@/lib/supabase';
+import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 
 /**
@@ -125,35 +126,30 @@ function AcceptInviteForm() {
             // what this decides is whether the account can act for the
             // institution, so its outcome is shown rather than assumed.
             try {
-                const {
-                    data: { session },
-                } = await safeGetSession();
-
-                if (session?.access_token) {
-                    const response = await fetch('/api/auth/accept-invite', {
-                        method: 'POST',
-                        headers: {
-                            Authorization: `Bearer ${session.access_token}`,
-                        },
-                    });
-                    const payload = await response.json().catch(() => null);
-                    setAcceptance(
-                        response.ok && payload?.success
-                            ? {
-                                  ok: true,
-                                  role: payload.role ?? null,
-                                  institutionName: payload.institution?.name ?? null,
-                              }
-                            : {
-                                  ok: false,
-                                  message:
-                                      payload?.error ??
-                                      'Your password is set, but your invitation could not be completed. Sign in and contact whoever invited you.',
-                              },
-                    );
-                }
+                const payload = await api.post<{
+                    success: true;
+                    role?: string | null;
+                    institution?: { name?: string | null } | null;
+                }>('/api/auth/accept-invite');
+                setAcceptance({
+                    ok: true,
+                    role: payload.role ?? null,
+                    institutionName: payload.institution?.name ?? null,
+                });
             } catch (markError) {
-                captureException(markError, { context: 'acceptInviteMark' });
+                if (markError instanceof ApiAuthError && !markError.payload) {
+                    return;
+                }
+                if (markError instanceof ApiError) {
+                    setAcceptance({
+                        ok: false,
+                        message:
+                            markError.message ||
+                            'Your password is set, but your invitation could not be completed. Sign in and contact whoever invited you.',
+                    });
+                } else {
+                    captureException(markError, { context: 'acceptInviteMark' });
+                }
             }
         } catch (err: unknown) {
             setError(getErrorMessage(err, 'Unable to set your password'));

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { captureException, debugLog, debugWarn } from '@/lib/debug';
-import { safeGetSession, supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { resolveInstitutionIdForUser } from '@/lib/institutionMembership';
@@ -127,28 +128,11 @@ export function useInstitutionProfile(): InstitutionProfile {
             setLinkingInstitutionWallet(true);
 
             try {
-                const {
-                    data: { session },
-                    error: sessionError,
-                } = await safeGetSession();
-
-                if (sessionError || !session?.access_token) {
-                    throw new Error('Your session expired. Please sign in again.');
-                }
-
-                const response = await fetch('/api/institution/link-wallet', {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${session.access_token}`,
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ walletAddress: address }),
-                });
-                const payload = await response.json();
-
-                if (!response.ok || !payload?.success) {
-                    throw new Error(payload?.error || 'Failed to link institution wallet');
-                }
+                const payload = await api.post<{
+                    success: true;
+                    walletAddress?: string | null;
+                    changed?: boolean;
+                }>('/api/institution/link-wallet', { walletAddress: address });
 
                 // Always sync local state with the persisted wallet address so
                 // the mismatch guard does not keep re-triggering on re-renders,

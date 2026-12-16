@@ -30,7 +30,7 @@ import { shareUrl } from '@/lib/sharedCredential';
 import { getExplorerTxUrl } from '@/lib/stellar';
 import { buildStandardsExportDocument, downloadJsonFile } from '@/lib/standardsExport';
 import { debugLog, captureException } from '@/lib/debug';
-import { supabase } from '@/lib/supabase';
+import { api, ApiAuthError } from '@/lib/client/apiClient';
 
 interface Credential {
     id: string;
@@ -108,67 +108,32 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
             // The student's wallet is recorded by their institution (roster) or
             // by the signed /claim flow, never from here: connecting a wallet in
             // the browser proves nothing about owning it (review §3.3).
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-            if (sessionError) throw new Error('Failed to refresh your session');
-
-            const accessToken = session?.access_token;
-            if (!accessToken) {
-                setCredentials([]);
-                return;
-            }
-
             // Securely provision/link the student profile first
-            const provisionRes = await fetch('/api/student/provision', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${accessToken}` },
-            });
+            await api.post('/api/student/provision');
 
-            if (!provisionRes.ok) {
-                const provisionData = await provisionRes.json().catch(() => ({}));
-                const errMessage = provisionData?.error || 'Failed to initialize student profile';
-                setError(errMessage);
-                setLoading(false);
-                return;
-            }
-
-            const params = new URLSearchParams({
-                page: page.toString(),
-                pageSize: PAGE_SIZE.toString(),
-                ...(search   && { search }),
+            const payload = await api.get<{
+                success: true;
+                credentials?: Credential[];
+                total?: number;
+                totalPages?: number;
+            }>('/api/student/credentials', {
+                page,
+                pageSize: PAGE_SIZE,
+                ...(search && { search }),
                 ...(status !== 'all' && { status }),
                 ...(dateFrom && { dateFrom }),
-                ...(dateTo   && { dateTo }),
+                ...(dateTo && { dateTo }),
             });
-
-            let response = await fetch(`/api/student/credentials?${params}`, {
-                headers: { Authorization: `Bearer ${accessToken}` },
-            });
-            let payload = await response.json();
-
-            if (response.status === 401 && payload?.error === 'Invalid or expired access token') {
-                const { data: refreshed, error: refreshError } =
-                    await supabase.auth.refreshSession();
-                const newAccessToken = refreshed.session?.access_token;
-
-                if (refreshError || !newAccessToken) {
-                    throw new Error('Your session expired. Please sign in again.');
-                }
-
-                response = await fetch(`/api/student/credentials?${params}`, {
-                    headers: { Authorization: `Bearer ${newAccessToken}` },
-                });
-                payload = await response.json();
-            }
-
-            if (!response.ok || !payload?.success) {
-                throw new Error(payload?.error || 'Failed to load credentials');
-            }
 
             debugLog(`Fetched ${payload.credentials?.length} credentials for student dashboard.`);
             setCredentials(payload.credentials ?? []);
             setTotal(payload.total ?? 0);
             setTotalPages(payload.totalPages ?? 0);
         } catch (err: unknown) {
+            if (err instanceof ApiAuthError && !err.payload) {
+                setCredentials([]);
+                return;
+            }
             captureException(err, { context: 'loadCredentials_student' });
             setError((err instanceof Error ? err.message : String(err)) || 'Failed to load credentials');
         } finally {

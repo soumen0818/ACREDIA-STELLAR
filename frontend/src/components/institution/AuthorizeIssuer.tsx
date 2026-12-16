@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authorizeIssuer, getContractOwner, isAuthorizedIssuer } from '@/lib/contracts';
 import { debugLog, debugWarn, captureException } from '@/lib/debug';
-import { safeGetSession } from '@/lib/supabase';
+import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import {
     WalletNetworkMismatchError,
@@ -110,35 +110,11 @@ export function AuthorizeIssuer() {
             toast.success(`Transaction: ${hash.slice(0, 10)}...`);
 
             try {
-                const {
-                    data: { session },
-                } = await safeGetSession();
-
-                if (!session?.access_token) {
-                    throw new Error('Missing session token');
-                }
-
-                const response = await fetch('/api/admin/update-authorization', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${session.access_token}`,
-                    },
-                    body: JSON.stringify({
-                        walletAddress: walletToAuthorize,
-                        transactionHash: hash,
-                    }),
+                await api.post('/api/admin/update-authorization', {
+                    walletAddress: walletToAuthorize,
+                    transactionHash: hash,
                 });
-
-                const data = await response.json();
-                if (data.success) {
-                    debugLog('Issuer authorization synced to the database.');
-                } else {
-                    throw new Error(
-                        data.error ||
-                            'Authorization transaction could not be verified by the server.',
-                    );
-                }
+                debugLog('Issuer authorization synced to the database.');
             } catch (error) {
                 debugWarn('Failed to sync issuer authorization to the database.', error);
                 toast.warning(

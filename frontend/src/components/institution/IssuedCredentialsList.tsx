@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { safeGetSession } from '@/lib/supabase';
+import { api, ApiAuthError } from '@/lib/client/apiClient';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -117,37 +117,28 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
             setIsLoading(true);
             setError(null);
 
-            const params = new URLSearchParams({
-                page: page.toString(),
-                pageSize: PAGE_SIZE.toString(),
-                ...(search   && { search }),
+            const json = await api.get<{
+                success: true;
+                credentials?: Credential[];
+                total?: number;
+                totalPages?: number;
+            }>('/api/institution/credentials', {
+                page,
+                pageSize: PAGE_SIZE,
+                ...(search && { search }),
                 ...(status !== 'all' && { status }),
                 ...(dateFrom && { dateFrom }),
-                ...(dateTo   && { dateTo }),
+                ...(dateTo && { dateTo }),
             });
-
-            const {
-                data: { session },
-            } = await safeGetSession();
-            const accessToken = session?.access_token;
-if (!accessToken) {
-    setCredentials([]);
-    return;
-}
-
-const res = await fetch(`/api/institution/credentials?${params}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-});
-            const json = await res.json();
-
-            if (!res.ok || !json.success) {
-                throw new Error(json.error || 'Failed to load credentials');
-            }
 
             setCredentials(json.credentials ?? []);
             setTotal(json.total ?? 0);
             setTotalPages(json.totalPages ?? 0);
         } catch (err: unknown) {
+            if (err instanceof ApiAuthError && !err.payload) {
+                setCredentials([]);
+                return;
+            }
             captureException(err, { context: 'loadCredentials' });
             setError((err instanceof Error ? err.message : String(err)) || 'Failed to load credentials');
         } finally {

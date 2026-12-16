@@ -5,7 +5,7 @@ import { Key, Plus, Trash2, Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { safeGetSession } from '@/lib/supabase';
+import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 
 type ApiKey = {
     id: string;
@@ -30,18 +30,14 @@ export function ApiKeysManager() {
     const fetchKeys = async () => {
         setLoading(true);
         try {
-            const { data } = await safeGetSession();
-            const token = data.session?.access_token;
-            if (!token) return;
-
-            const res = await fetch('/api/institution/apikeys', {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (res.ok) {
-                const body = await res.json();
-                if (body.success) setKeys(body.apiKeys);
+            const body = await api.get<{ success: true; apiKeys: ApiKey[] }>(
+                '/api/institution/apikeys',
+            );
+            setKeys(body.apiKeys);
+        } catch (err) {
+            if (err instanceof ApiAuthError && !err.payload) {
+                return;
             }
-        } catch {
             toast.error('Failed to load API keys');
         } finally {
             setLoading(false);
@@ -54,30 +50,22 @@ export function ApiKeysManager() {
 
         setCreating(true);
         try {
-            const { data } = await safeGetSession();
-            const token = data.session?.access_token;
-            if (!token) return;
+            const body = await api.post<{
+                success: true;
+                apiKey: ApiKey;
+                cleartextKey: string;
+            }>('/api/institution/apikeys', { name: newKeyName });
 
-            const res = await fetch('/api/institution/apikeys', {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ name: newKeyName }),
-            });
-
-            const body = await res.json();
-            if (res.ok && body.success) {
-                setKeys([body.apiKey, ...keys]);
-                setCreatedCleartextKey(body.cleartextKey);
-                setNewKeyName('');
-                toast.success('API key created');
+            setKeys([body.apiKey, ...keys]);
+            setCreatedCleartextKey(body.cleartextKey);
+            setNewKeyName('');
+            toast.success('API key created');
+        } catch (err) {
+            if (err instanceof ApiError) {
+                toast.error(err.message || 'Failed to create API key');
             } else {
-                toast.error(body.error || 'Failed to create API key');
+                toast.error('An unexpected error occurred');
             }
-        } catch {
-            toast.error('An unexpected error occurred');
         } finally {
             setCreating(false);
         }
@@ -87,27 +75,15 @@ export function ApiKeysManager() {
         if (!confirm('Are you sure you want to revoke this API key? This action cannot be undone.')) return;
 
         try {
-            const { data } = await safeGetSession();
-            const token = data.session?.access_token;
-            if (!token) return;
-
-            const res = await fetch('/api/institution/apikeys', {
-                method: 'DELETE',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ id }),
-            });
-
-            if (res.ok) {
-                setKeys(keys.map(k => k.id === id ? { ...k, revoked: true } : k));
-                toast.success('API key revoked');
-            } else {
+            await api.delete('/api/institution/apikeys', { id });
+            setKeys(keys.map(k => k.id === id ? { ...k, revoked: true } : k));
+            toast.success('API key revoked');
+        } catch (err) {
+            if (err instanceof ApiError) {
                 toast.error('Failed to revoke API key');
+            } else {
+                toast.error('An unexpected error occurred');
             }
-        } catch {
-            toast.error('An unexpected error occurred');
         }
     };
 

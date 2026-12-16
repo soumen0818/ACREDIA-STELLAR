@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
-import { safeGetSession } from '@/lib/supabase';
+import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { ApiKeysManager } from '@/app/(console)/dashboard/settings/ApiKeysManager';
 import { AccountInformationPanel } from '@/components/settings/AccountInformationPanel';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
@@ -50,32 +50,20 @@ export function AccountSettingsPanels() {
 
         setDeleting(true);
         try {
-            const { data } = await safeGetSession();
-            const token = data.session?.access_token;
+            await api.post('/api/account/erase');
 
-            if (!token) {
+            toast.success('Your account has been deleted. Redirecting…');
+            // Sign out locally — auth user is already deleted server-side.
+            await ctxSignOut();
+            router.push('/');
+        } catch (err) {
+            if (err instanceof ApiAuthError && !err.payload) {
                 toast.error('Session expired. Please sign in again.');
-                setDeleting(false);
-                return;
-            }
-
-            const response = await fetch('/api/account/erase', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            if (response.status === 204) {
-                toast.success('Your account has been deleted. Redirecting…');
-                // Sign out locally — auth user is already deleted server-side.
-                await ctxSignOut();
-                router.push('/');
+            } else if (err instanceof ApiError) {
+                toast.error(err.message || 'Account deletion failed. Please contact support.');
             } else {
-                const body = await response.json().catch(() => ({}));
-                toast.error(body?.error ?? 'Account deletion failed. Please contact support.');
-                setDeleting(false);
+                toast.error('An unexpected error occurred. Please try again or contact support.');
             }
-        } catch {
-            toast.error('An unexpected error occurred. Please try again or contact support.');
             setDeleting(false);
         }
     };
