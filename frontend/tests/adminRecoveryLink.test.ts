@@ -161,6 +161,7 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
                 headers: new Headers({
                     authorization: 'Bearer valid-admin-token',
                     'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
                 }),
                 body: JSON.stringify({
                     type: 'recovery',
@@ -199,6 +200,7 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
                 headers: new Headers({
                     authorization: 'Bearer valid-admin-token',
                     'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
                 }),
                 body: JSON.stringify({
                     type: 'invite',
@@ -233,7 +235,7 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
             'http://localhost:3000/api/admin/institutions/22222222-2222-4222-a222-222222222222/recovery-link',
             {
                 method: 'POST',
-                headers: new Headers({ authorization: 'Bearer valid-admin-token', 'content-type': 'application/json' }),
+                headers: new Headers({ authorization: 'Bearer valid-admin-token', 'content-type': 'application/json', origin: 'http://localhost:3000' }),
                 body: JSON.stringify({ type: 'invite', reason: 'Initial POC onboarding fallback link' }),
             },
         );

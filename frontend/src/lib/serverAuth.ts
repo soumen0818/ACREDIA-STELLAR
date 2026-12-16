@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server';
 import { resolveUserRole } from './roleResolver';
 import { runtimeConfig, serverRuntimeConfig } from './runtimeConfig';
 import { resolveInstitutionForUser, type InstitutionRole } from './institutionMembership';
+import { checkSameOrigin } from './sameOrigin';
 
 type AuthenticatedRequest = {
     ok: true;
@@ -91,6 +92,11 @@ function createServiceRoleClient() {
 export async function requireAdminRequest(
     request: NextRequest,
 ): Promise<{ ok: true; userId: string } | { ok: false; status: number; error: string }> {
+    const originCheck = checkSameOrigin(request);
+    if (!originCheck.ok) {
+        return originCheck;
+    }
+
     if (!hasServiceRoleEnv()) {
         return {
             ok: false,
@@ -166,6 +172,11 @@ export async function verifySession(
 export async function requireAuthenticatedRequest(
     request: NextRequest,
 ): Promise<AuthenticatedRequest | AuthFailure> {
+    const originCheck = checkSameOrigin(request);
+    if (!originCheck.ok) {
+        return originCheck;
+    }
+
     if (!hasPublicEnv()) {
         return {
             ok: false,

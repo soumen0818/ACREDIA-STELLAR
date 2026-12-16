@@ -232,6 +232,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
                 headers: new Headers({
                     authorization: 'Bearer valid-admin-token',
                     'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
                 }),
                 body: JSON.stringify({
                     newPocName: 'Dr. Alistair Finch',
@@ -283,7 +284,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
             'http://localhost:3000/api/admin/institutions/11111111-1111-4111-a111-111111111111/poc-handover',
             {
                 method: 'POST',
-                headers: new Headers({ authorization: 'Bearer valid-admin-token', 'content-type': 'application/json' }),
+                headers: new Headers({ authorization: 'Bearer valid-admin-token', 'content-type': 'application/json', origin: 'http://localhost:3000' }),
                 body: JSON.stringify({
                     newPocName: 'Dr. Alistair Finch',
                     newPocEmail: 'alistair.finch@oxford.edu',
@@ -335,6 +336,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
                 headers: new Headers({
                     authorization: 'Bearer valid-admin-token',
                     'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
                 }),
                 body: JSON.stringify({
                     newPocName: 'A', // Too short
