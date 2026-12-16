@@ -1,4 +1,3 @@
-import { supabase } from './supabase';
 import { expiryDateToTimestamp } from './credentialValidation';
 import {
     batchIssueCredentialOnStellar,
@@ -6,7 +5,7 @@ import {
     generateCredentialHash,
     type BatchIssueOutcome,
 } from './contracts';
-import { CREDENTIAL_HASH_ALGORITHM, CREDENTIAL_METADATA_SCHEMA_VERSION } from './credentialHash';
+import { confirmIssuedCredentials } from './confirmCredentialsClient';
 import { buildAcrediaVerifiableCredential, type AcrediaVerifiableCredential } from './verifiableCredential';
 import { validateVerifiableCredential } from './schemas';
 import { runtimeConfig } from './runtimeConfig';
@@ -141,47 +140,6 @@ async function prepareRow(row: CsvCredentialRow, context: BatchIssuanceContext):
     }
 }
 
-async function lookupStudentIds(walletAddresses: string[]): Promise<Map<string, string>> {
-    const unique = Array.from(new Set(walletAddresses));
-    if (unique.length === 0) {
-        return new Map();
-    }
-
-    const { data } = await supabase.from('students').select('id, wallet_address').in('wallet_address', unique);
-
-    const map = new Map<string, string>();
-    for (const record of data ?? []) {
-        if (record.wallet_address) {
-            map.set(record.wallet_address, record.id);
-        }
-    }
-    return map;
-}
-
-function buildCredentialInsertPayload(
-    item: PreparedRow,
-    tokenId: string,
-    transactionHash: string,
-    context: BatchIssuanceContext,
-    studentId: string | null,
-) {
-    return {
-        student_id: studentId,
-        student_wallet_address: item.row.studentWalletAddress,
-        institution_id: context.institutionId,
-        issuer_wallet_address: context.institutionWallet,
-        token_id: tokenId,
-        ipfs_hash: null,
-        expires_at: item.expiresAt === null ? null : new Date(item.expiresAt * 1000).toISOString(),
-        blockchain_hash: transactionHash,
-        metadata: item.metadata,
-        metadata_schema_version: CREDENTIAL_METADATA_SCHEMA_VERSION,
-        hash_algorithm: CREDENTIAL_HASH_ALGORITHM,
-        issued_at: new Date().toISOString(),
-        revoked: false,
-    };
-}
-
 function baseReport(row: CsvCredentialRow): BatchIssuanceRowReport {
     return {
         rowNumber: row.rowNumber,
@@ -302,39 +260,33 @@ export async function issueBatchCredentials(
                 Boolean(entry.item && entry.rowResult.success),
             );
 
-        const studentIds = await lookupStudentIds(successfulItems.map((entry) => entry.item.row.studentWalletAddress));
-
-        const insertPayloads = successfulItems.map(({ rowResult, item }) =>
-            buildCredentialInsertPayload(
-                item,
-                rowResult.tokenId as string,
-                outcome.transactionHash,
-                context,
-                studentIds.get(item.row.studentWalletAddress) ?? null,
-            ),
-        );
-
-        if (insertPayloads.length > 0) {
-            // An upsert: the indexer may already have written status-only rows
-            // for these tokens from the chain events (review §3.11c).
-            const { error: dbError } = await supabase
-                .from('credentials')
-                .upsert(insertPayloads, { onConflict: 'token_id' });
-            if (dbError) {
+        if (successfulItems.length > 0) {
+            try {
+                await confirmIssuedCredentials(
+                    outcome.transactionHash,
+                    successfulItems.map(({ rowResult, item }) => ({
+                        tokenId: rowResult.tokenId as string,
+                        metadata: item.metadata,
+                    })),
+                );
+            } catch (confirmError) {
                 // The credentials are already valid on-chain even though this
                 // write failed — keep their report status as success rather
                 // than conflating a DB-write failure with an issuance failure.
                 // The indexer backfills a status-only row from the
                 // `credential_issued` event, but the credential's content is
                 // only in this payload (review §3.11c follow-up).
-                captureException(dbError, { context: 'batchCredentialService_dbInsert', chunkIndex });
+                captureException(confirmError, {
+                    context: 'batchCredentialService_confirm',
+                    chunkIndex,
+                });
             }
 
-            for (const payload of insertPayloads) {
+            for (const { rowResult } of successfulItems) {
                 fetch('/api/notifications/trigger', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ type: 'issued', tokenId: payload.token_id }),
+                    body: JSON.stringify({ type: 'issued', tokenId: rowResult.tokenId }),
                 }).catch((err) => captureException(err, { context: 'batchCredentialService_notify' }));
             }
         }

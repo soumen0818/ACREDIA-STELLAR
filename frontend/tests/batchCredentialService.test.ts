@@ -14,8 +14,12 @@ vi.mock('../src/lib/contracts', async (importOriginal) => {
     };
 });
 
-vi.mock('../src/lib/supabase', () => ({
-    supabase: { from: vi.fn() },
+const { mockConfirmIssuedCredentials } = vi.hoisted(() => ({
+    mockConfirmIssuedCredentials: vi.fn(),
+}));
+
+vi.mock('../src/lib/confirmCredentialsClient', () => ({
+    confirmIssuedCredentials: mockConfirmIssuedCredentials,
 }));
 
 const WALLET = 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU';
@@ -43,35 +47,15 @@ const context = {
     issuer: createKeypairSigner(issuerKeypair),
 };
 
-function stubSupabase(options: { insertError?: unknown } = {}) {
-    const insertMock = vi.fn().mockResolvedValue({ error: options.insertError ?? null });
-    const inMock = vi.fn().mockResolvedValue({ data: [], error: null });
-
-    const fromMock = vi.fn((table: string) => {
-        if (table === 'students') {
-            return { select: vi.fn().mockReturnValue({ in: inMock }) };
-        }
-        if (table === 'credentials') {
-            return { upsert: insertMock };
-        }
-        throw new Error(`Unexpected table in test: ${table}`);
-    });
-
-    return { fromMock, insertMock, inMock };
-}
-
 describe('issueBatchCredentials', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockConfirmIssuedCredentials.mockResolvedValue(undefined);
     });
 
-    it('issues all valid rows in one chunk and reports success with token IDs', async () => {
-        const { supabase } = await import('../src/lib/supabase');
+    it('issues all valid rows in one chunk and confirms them via the server endpoint', async () => {
         const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
-
-        const { fromMock, insertMock } = stubSupabase();
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
 
         const outcome: BatchIssueOutcome = {
             transactionHash: 'tx-1',
@@ -97,20 +81,17 @@ describe('issueBatchCredentials', () => {
             { studentAddress: WALLET, credentialHash: 'a'.repeat(64), expiresAt: null },
             { studentAddress: WALLET, credentialHash: 'a'.repeat(64), expiresAt: null },
         ]);
-        expect(insertMock).toHaveBeenCalledTimes(1);
-        expect(insertMock.mock.calls[0][0]).toHaveLength(2);
-        expect(insertMock.mock.calls[0][0][0]).toMatchObject({ ipfs_hash: null, expires_at: null });
-        // Completes rows the indexer may have written first (review §3.11c).
-        expect(insertMock.mock.calls[0][1]).toEqual({ onConflict: 'token_id' });
+        expect(mockConfirmIssuedCredentials).toHaveBeenCalledTimes(1);
+        expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('tx-1', [
+            expect.objectContaining({ tokenId: '1', metadata: expect.any(Object) }),
+            expect.objectContaining({ tokenId: '2', metadata: expect.any(Object) }),
+        ]);
     });
 
-    it('passes a row expiry to the contract as Unix seconds and stores it', async () => {
-        const { supabase } = await import('../src/lib/supabase');
+    it('passes a row expiry to the contract as Unix seconds and confirms with the server', async () => {
         const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
 
-        const { fromMock, insertMock } = stubSupabase();
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
         vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue({
             transactionHash: 'tx-1',
             results: [{ index: 0, success: true, tokenId: '1', errorCode: null }],
@@ -122,18 +103,15 @@ describe('issueBatchCredentials', () => {
         const expiresAt = Date.UTC(2100, 0, 1) / 1000;
         const items = (batchIssueCredentialOnStellar as ReturnType<typeof vi.fn>).mock.calls[0][0];
         expect(items[0].expiresAt).toBe(expiresAt);
-        expect(insertMock.mock.calls[0][0][0]).toMatchObject({
-            expires_at: '2100-01-01T00:00:00.000Z',
-        });
+        expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('tx-1', [
+            expect.objectContaining({ tokenId: '1' }),
+        ]);
     });
 
     it('never calls the contract for rows that fail pre-validation', async () => {
-        const { supabase } = await import('../src/lib/supabase');
         const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
 
-        const { fromMock } = stubSupabase();
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
         vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue({
             transactionHash: 'tx-1',
             results: [{ index: 0, success: true, tokenId: '1', errorCode: null }],
@@ -156,12 +134,9 @@ describe('issueBatchCredentials', () => {
     });
 
     it('maps an in-chunk contract-level row failure to a descriptive error without failing the whole chunk', async () => {
-        const { supabase } = await import('../src/lib/supabase');
         const { batchIssueCredentialOnStellar, describeBatchRowError } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
 
-        const { fromMock } = stubSupabase();
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
         vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue({
             transactionHash: 'tx-1',
             results: [
@@ -182,12 +157,8 @@ describe('issueBatchCredentials', () => {
     });
 
     it('stops after a whole-chunk failure and reports untried rows as remainingRows', async () => {
-        const { supabase } = await import('../src/lib/supabase');
         const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
-
-        const { fromMock } = stubSupabase();
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
 
         // 41 rows -> chunks of 20, 20, 1 (MAX_BATCH_CHUNK_SIZE mirrors the
         // contract's real MAX_BATCH_SIZE = 20). First chunk succeeds, second
@@ -225,13 +196,11 @@ describe('issueBatchCredentials', () => {
         expect(summary.rows.find((r) => r.rowNumber === 41)).toBeUndefined();
     });
 
-    it('keeps a row marked success if issuance succeeded on-chain even when the DB insert fails', async () => {
-        const { supabase } = await import('../src/lib/supabase');
+    it('keeps a row marked success if issuance succeeded on-chain even when server confirm fails', async () => {
         const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
         const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
 
-        const { fromMock } = stubSupabase({ insertError: { message: 'db unavailable' } });
-        vi.mocked(supabase.from).mockImplementation(fromMock as never);
+        mockConfirmIssuedCredentials.mockRejectedValueOnce(new Error('server unavailable'));
         vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue({
             transactionHash: 'tx-1',
             results: [{ index: 0, success: true, tokenId: '1', errorCode: null }],

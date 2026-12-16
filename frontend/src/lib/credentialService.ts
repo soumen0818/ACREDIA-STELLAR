@@ -1,13 +1,13 @@
 import { supabase } from './supabase';
 import { uploadCredentialDocument } from './credentialDocumentUpload';
 import { documentEvidenceId } from './credentialDocuments';
+import { confirmIssuedCredentials } from './confirmCredentialsClient';
 import { expiryDateToTimestamp } from './credentialValidation';
 import {
     issueCredentialOnStellar,
     generateCredentialHash,
     revokeCredentialOnStellar,
 } from './contracts';
-import { CREDENTIAL_HASH_ALGORITHM, CREDENTIAL_METADATA_SCHEMA_VERSION } from './credentialHash';
 import { buildAcrediaVerifiableCredential, type AcrediaVerifiableCredential } from './verifiableCredential';
 import { validateVerifiableCredential } from './schemas';
 import { runtimeConfig } from './runtimeConfig';
@@ -171,44 +171,16 @@ export async function issueCredential(
             throw new Error('Missing institution ID. Please refresh and try again.');
         }
 
-        debugLog('Saving issued credential to the database.');
+        debugLog('Confirming issued credential with the server.');
         onProgress?.('save-database');
-        const { data: studentData } = await supabase
-            .from('students')
-            .select('id')
-            .eq('wallet_address', data.studentWallet)
-            .maybeSingle();
-
-        // An upsert, not an insert: the indexer may already have written a
-        // status-only row for this token from the chain event (review §3.11c).
-        const { error: dbError } = await supabase.from('credentials').upsert({
-            student_id: studentData?.id || null,
-            student_wallet_address: data.studentWallet,
-            institution_id: data.institutionId,
-            issuer_wallet_address: data.institutionWallet, // Store issuer wallet
-            token_id: tokenId,
-            // No IPFS content: only the hash is on-chain (review §3.11).
-            ipfs_hash: null,
-            document_path: document.path,
-            document_sha256: document.sha256,
-            expires_at: expiresAt === null ? null : new Date(expiresAt * 1000).toISOString(),
-            blockchain_hash: transactionHash,
-            metadata,
-            metadata_schema_version: CREDENTIAL_METADATA_SCHEMA_VERSION,
-            hash_algorithm: CREDENTIAL_HASH_ALGORITHM,
-            issued_at: new Date().toISOString(),
-            revoked: false,
-        }, { onConflict: 'token_id' });
-
-        if (dbError) {
-            captureException(dbError, { context: 'db_save_credential' });
-            const details = [dbError.code, dbError.message, dbError.details]
-                .filter(Boolean)
-                .join(' | ');
-            throw new Error(
-                `Failed to save credential to database: ${details || 'Unknown database error'}`,
-            );
-        }
+        await confirmIssuedCredentials(transactionHash, [
+            {
+                tokenId,
+                metadata,
+                documentPath: document.path,
+                documentSha256: document.sha256,
+            },
+        ]);
 
         debugLog('Credential saved to the database.');
         recordMetric('issuance.success', 1, {

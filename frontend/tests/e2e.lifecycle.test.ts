@@ -5,6 +5,7 @@ import { NextRequest } from 'next/server';
 // Vitest hoists vi.mock calls, so any variables used inside must be created with vi.hoisted
 const {
     mockIssueCredentialOnStellar,
+    mockConfirmIssuedCredentials,
     mockGetServiceRoleClient,
     mockGetCredential,
     mockIsRevoked,
@@ -14,6 +15,7 @@ const {
     mockRequireAdminRequest,
 } = vi.hoisted(() => ({
     mockIssueCredentialOnStellar: vi.fn(),
+    mockConfirmIssuedCredentials: vi.fn(),
     mockGetServiceRoleClient: vi.fn(),
     mockGetCredential: vi.fn(),
     mockIsRevoked: vi.fn(),
@@ -29,6 +31,10 @@ vi.mock('../src/lib/credentialDocumentUpload', () => ({
         path: 'inst-999/diploma.pdf',
         sha256: 'd'.repeat(64),
     })),
+}));
+
+vi.mock('../src/lib/confirmCredentialsClient', () => ({
+    confirmIssuedCredentials: mockConfirmIssuedCredentials,
 }));
 
 // Mock Stellar/Freighter contracts
@@ -75,10 +81,6 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { createKeypairSigner } from '../src/lib/stellarSigner';
 import { GET } from '../src/app/api/verify/[token]/route';
 import { GET as adminStatsGET } from '../src/app/api/admin/stats/route';
-import {
-    CREDENTIAL_HASH_ALGORITHM,
-    CREDENTIAL_METADATA_SCHEMA_VERSION,
-} from '../src/lib/credentialHash';
 
 /** The verify route reads display labels only: the credential row and the institution name. */
 function mockVerifyRouteClient(credentialResponse: unknown) {
@@ -159,14 +161,7 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
             tokenId: '123',
             transactionHash: 'mocked-transaction-hash',
         });
-        mockSupabaseMaybeSingle.mockResolvedValue({
-            data: { id: 'student-db-id-001' },
-            error: null,
-        });
-        mockSupabaseInsert.mockResolvedValue({
-            data: null,
-            error: null,
-        });
+        mockConfirmIssuedCredentials.mockResolvedValue(undefined);
 
         const result = await issueCredential(mockCredentialData, issuerSigner);
 
@@ -175,34 +170,27 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
             transactionHash: 'mocked-transaction-hash',
         });
 
-        expect(mockSupabaseInsert).toHaveBeenCalledWith(
-            expect.objectContaining({
-                student_wallet_address: mockCredentialData.studentWallet,
-                token_id: '123',
-                ipfs_hash: null,
-                document_path: 'inst-999/diploma.pdf',
-                document_sha256: 'd'.repeat(64),
-                expires_at: null,
-                blockchain_hash: 'mocked-transaction-hash',
-                metadata_schema_version: CREDENTIAL_METADATA_SCHEMA_VERSION,
-                hash_algorithm: CREDENTIAL_HASH_ALGORITHM,
-                revoked: false,
-            }),
-            // Completes a row the indexer may have written first (review §3.11c).
-            { onConflict: 'token_id' },
-        );
+        expect(mockSupabaseInsert).not.toHaveBeenCalled();
+        expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('mocked-transaction-hash', [
+            {
+                tokenId: '123',
+                metadata: expect.objectContaining({
+                    credentialData: expect.objectContaining({
+                        studentWallet: mockCredentialData.studentWallet,
+                    }),
+                }),
+                documentPath: 'inst-999/diploma.pdf',
+                documentSha256: 'd'.repeat(64),
+            },
+        ]);
     });
 
-    it('passes an optional expiry to the contract and stores it', async () => {
+    it('passes an optional expiry to the contract and confirms on the server', async () => {
         mockIssueCredentialOnStellar.mockResolvedValue({
             tokenId: '124',
             transactionHash: 'mocked-transaction-hash',
         });
-        mockSupabaseMaybeSingle.mockResolvedValue({
-            data: { id: 'student-db-id-001' },
-            error: null,
-        });
-        mockSupabaseInsert.mockResolvedValue({ data: null, error: null });
+        mockConfirmIssuedCredentials.mockResolvedValue(undefined);
 
         // Valid through 2099-12-31 (UTC) => expires at 2100-01-01T00:00:00Z.
         await issueCredential({ ...mockCredentialData, expiresAt: '2099-12-31' }, issuerSigner);
@@ -214,10 +202,14 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
             issuerSigner,
             expect.any(Function), // progress callback (#310)
         );
-        expect(mockSupabaseInsert).toHaveBeenCalledWith(
-            expect.objectContaining({ expires_at: '2100-01-01T00:00:00.000Z' }),
-            { onConflict: 'token_id' },
-        );
+        expect(mockSupabaseInsert).not.toHaveBeenCalled();
+        expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('mocked-transaction-hash', [
+            expect.objectContaining({
+                tokenId: '124',
+                documentPath: 'inst-999/diploma.pdf',
+                documentSha256: 'd'.repeat(64),
+            }),
+        ]);
     });
 
     // ── 2. FAILED WALLET SIGNING ──────────────────────────────────────────────
@@ -235,7 +227,8 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
             'Transaction signing was canceled by the user.',
         );
 
-        // Database insert must NEVER be called if signing fails
+        // Server confirm and database insert must NEVER be called if signing fails
+        expect(mockConfirmIssuedCredentials).not.toHaveBeenCalled();
         expect(mockSupabaseInsert).not.toHaveBeenCalled();
     });
 
