@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { uploadCredentialDocument } from './credentialDocumentUpload';
 import { documentEvidenceId } from './credentialDocuments';
 import { confirmIssuedCredentials } from './confirmCredentialsClient';
+import { api } from './client/apiClient';
 import { expiryDateToTimestamp } from './credentialValidation';
 import {
     issueCredentialOnStellar,
@@ -189,11 +190,8 @@ export async function issueCredential(
         });
 
         // Trigger transactional email
-        fetch('/api/notifications/trigger', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: 'issued', tokenId }),
-        }).catch((err) => captureException(err, { context: 'triggerIssuedEmail' }));
+        void api.post('/api/notifications/trigger', { type: 'issued', tokenId })
+            .catch((err) => captureException(err, { context: 'triggerIssuedEmail' }));
 
         return { tokenId, transactionHash };
     } catch (error) {
@@ -293,20 +291,9 @@ export async function revokeCredentialById(
             );
         }
 
-        if (credential.token_id) {
-            await revokeCredentialOnStellar(credential.token_id, issuer, onProgress);
-            debugLog('Credential revoked on Stellar network.');
-        }
-
-        const { error } = await supabase
-            .from('credentials')
-            .update({
-                revoked: true,
-                revoked_at: new Date().toISOString(),
-            })
-            .eq('id', credentialId);
-
-        if (error) throw error;
+        const transactionHash = await revokeCredentialOnStellar(credential.token_id, issuer, onProgress);
+        debugLog('Credential revoked on Stellar network.');
+        await api.post('/api/institution/credentials/revoke', { credentialId, transactionHash });
 
         debugLog('Credential revocation saved to the database.');
     } catch (error) {

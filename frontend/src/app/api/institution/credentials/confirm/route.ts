@@ -5,6 +5,7 @@ import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAut
 import { canWrite } from '@/lib/institutionMembership';
 import { captureException, structuredLog } from '@/lib/debug';
 import { verifyIssuedCredentialsTransaction } from '@/lib/credentialConfirmation';
+import { documentEvidenceId } from '@/lib/credentialDocuments';
 import type { AcrediaVerifiableCredential } from '@/lib/verifiableCredential';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,8 @@ const confirmCredentialItemSchema = z.object({
         .nullable()
         .optional(),
 });
+
+const uploadedDocumentName = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.(?:pdf|jpg|png)$/;
 
 const confirmRequestSchema = z.object({
     transactionHash: z.string().trim().min(1, 'transactionHash is required'),
@@ -77,7 +80,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        if (!authCheck.institutionId) {
+        if (!authCheck.institutionId || !authCheck.memberRole) {
             return NextResponse.json(
                 { success: false, error: 'Your account is not linked to an institution.' },
                 { status: 403 },
@@ -112,6 +115,22 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        const documentPrefix = `${authCheck.institutionId}/`;
+        for (const { documentPath, documentSha256 } of parsed.data.credentials) {
+            if (!documentPath && !documentSha256) continue;
+            if (
+                !documentPath ||
+                !documentSha256 ||
+                !documentPath.startsWith(documentPrefix) ||
+                !uploadedDocumentName.test(documentPath.slice(documentPrefix.length))
+            ) {
+                return NextResponse.json(
+                    { success: false, error: 'Invalid institution credential document' },
+                    { status: 400 },
+                );
+            }
+        }
+
         const supabase = getServiceRoleClient();
         const { data: institution, error: instError } = await supabase
             .from('institutions')
@@ -140,7 +159,7 @@ export async function POST(request: NextRequest) {
                 tokenId: item.tokenId,
                 metadata: item.metadata as unknown as AcrediaVerifiableCredential,
                 documentPath: item.documentPath ?? null,
-                documentSha256: item.documentSha256 ?? null,
+                documentSha256: item.documentSha256?.toLowerCase() ?? null,
             })),
         });
 
@@ -152,6 +171,19 @@ export async function POST(request: NextRequest) {
                     error: verification.message,
                 },
                 { status: verification.status },
+            );
+        }
+
+        if (
+            verification.rows.some(
+                ({ documentSha256, metadata }) => documentSha256 && !metadata.evidence.some(
+                    (evidence) => evidence.id === documentEvidenceId(documentSha256),
+                ),
+            )
+        ) {
+            return NextResponse.json(
+                { success: false, error: 'Document hash does not match the credential evidence' },
+                { status: 422 },
             );
         }
 
@@ -207,7 +239,8 @@ export async function POST(request: NextRequest) {
         }
 
         // Upsert on token_id so any status-only row the indexer inserted first
-        // is completed with the verified credential content (review §3.11c).
+        // is completed with the verified content. The DB defaults new rows to
+        // active. Leave revocation columns out so a merge preserves chain status.
         const upsertPayloads = rowsToWrite.map((row) => ({
             student_id: studentIdByWallet.get(row.studentWalletAddress) ?? null,
             student_wallet_address: row.studentWalletAddress,
@@ -223,7 +256,6 @@ export async function POST(request: NextRequest) {
             metadata_schema_version: row.metadataSchemaVersion,
             hash_algorithm: row.hashAlgorithm,
             issued_at: row.issuedAtIso,
-            revoked: false,
         }));
 
         const { error: upsertError } = await supabase

@@ -84,6 +84,43 @@ test('issues, verifies, and revokes a credential', async ({ page }) => {
     await expect(page.getByText('Revoked by issuer')).toBeVisible();
 });
 
+test('confirms a signed CSV batch through the authenticated API', async ({ page }) => {
+    await seedE2eState(page, createE2eState());
+    await installE2eRoutes(page);
+    await page.route('**/api/institution/credentials/confirm', (route) =>
+        route.fulfill({ json: { success: true, confirmedTokenIds: ['1', '2'] } }),
+    );
+    await page.route('**/api/notifications/trigger', (route) =>
+        route.fulfill({ json: { success: true } }),
+    );
+
+    await page.goto('/dashboard/batch-import');
+    await page.locator('input[type="file"]').setInputFiles({
+        name: 'graduates.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from([
+            'studentName,studentWalletAddress,credentialType,degree,issueDate',
+            `Ada Lovelace,${studentWallet},diploma,Bachelor of Science,2024-01-01`,
+            `Grace Hopper,${studentWallet},diploma,Master of Science,2024-01-01`,
+        ].join('\n')),
+    });
+
+    const confirmation = page.waitForRequest('**/api/institution/credentials/confirm');
+    await page.getByRole('button', { name: 'Issue 2 credentials' }).click();
+    const request = await confirmation;
+    expect(request.method()).toBe('POST');
+    expect(request.headers().authorization).toBe('Bearer e2e-access-token');
+    expect(request.postDataJSON()).toMatchObject({
+        transactionHash: 'e2e-batch-tx-1',
+        credentials: [
+            { tokenId: '1', metadata: { credentialData: { studentName: 'Ada Lovelace' } } },
+            { tokenId: '2', metadata: { credentialData: { studentName: 'Grace Hopper' } } },
+        ],
+    });
+    await expect(page.getByText('Token #1', { exact: true })).toBeVisible();
+    await expect(page.getByText('Token #2', { exact: true })).toBeVisible();
+});
+
 test('institution console sections are deep-linkable and reachable on mobile', async ({ page }) => {
     const state = createE2eState({
         role: 'institution',

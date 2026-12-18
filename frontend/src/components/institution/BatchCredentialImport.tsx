@@ -129,7 +129,12 @@ export function BatchCredentialImport({
             setSummary(result);
             setPhase('summary');
 
-            if (result.failed === 0) {
+            if (result.rows.some((row) => row.status === 'success' && row.errorMessage)) {
+                toast.warning('Some credentials were issued on Stellar but could not be saved in Acredia. See the report for details.', {
+                    id: 'batch-issue',
+                    duration: 6000,
+                });
+            } else if (result.failed === 0) {
                 toast.success(`All ${result.succeeded} credentials issued successfully!`, {
                     id: 'batch-issue',
                 });
@@ -396,7 +401,8 @@ function BatchSummaryView({
                                 <td className="px-3 py-2">
                                     {r.status === 'success' ? (
                                         <span className="inline-flex items-center gap-1 text-success">
-                                            <CheckCircle2 className="h-4 w-4" /> Success
+                                            <CheckCircle2 className="h-4 w-4" />
+                                            {r.errorMessage ? 'Issued on Stellar' : 'Success'}
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1 text-destructive">
@@ -405,7 +411,8 @@ function BatchSummaryView({
                                     )}
                                 </td>
                                 <td className="px-3 py-2 text-xs text-muted-foreground">
-                                    {r.status === 'success' ? `Token #${r.tokenId}` : r.errorMessage}
+                                    {r.status === 'success' && <span className="block">Token #{r.tokenId}</span>}
+                                    {r.errorMessage}
                                 </td>
                             </tr>
                         ))}
