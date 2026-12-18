@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createE2eState, installE2eRoutes, seedE2eState } from './e2e-support';
+import { applyE2eState, createE2eState, installE2eRoutes, seedE2eState } from './e2e-support';
 
 /**
  * Every page carries the strict, nonce-based CSP, and works under it
@@ -78,8 +78,9 @@ test('the consoles carry the nonce and run without CSP violations', async ({ pag
     await expect(page.getByRole('navigation').first()).toBeVisible();
     expect(await cspViolations(page)).toEqual([]);
 
-    await seedE2eState(page, createE2eState({ role: 'admin', walletAddress: adminWallet, contractOwner: adminWallet }));
+    await applyE2eState(page, createE2eState({ role: 'admin', walletAddress: adminWallet, contractOwner: adminWallet }));
     await expectNonceOnEveryScript(page, '/admin');
+    await expect(page.getByRole('navigation', { name: 'Admin navigation' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
     expect(await cspViolations(page)).toEqual([]);
 });
