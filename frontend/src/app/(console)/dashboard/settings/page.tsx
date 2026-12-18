@@ -3,8 +3,8 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConsolePage } from '@/components/console/ConsoleShell';
+import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import { AccountSettingsPanels } from '@/components/settings/AccountSettingsPanels';
-import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
 
 import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
 
@@ -33,13 +33,7 @@ function SettingsContent() {
     }, [userRole, router]);
 
     if (userRole === 'admin') {
-        return (
-            <RouteStateScreen
-                title="Opening your console"
-                description="Taking you to the admin settings…"
-                variant="loading"
-            />
-        );
+        return <ConsoleSkeleton />;
     }
 
     return (

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Menu, X } from 'lucide-react';
 import { ConnectWallet } from '@/components/ui/ConnectWallet';
 import { Button } from '@/components/ui/button';
+import { ConsoleFrame } from '@/components/console/ConsoleFrame';
 import { cn } from '@/lib/utils';
 import { activeNetwork } from '@/lib/stellar';
 import { isConsoleNavItemActive, type ConsoleNav } from '@/lib/consoleNav';
@@ -257,14 +258,9 @@ export function ConsoleShell({
     }, [mobileOpen]);
 
     return (
-        <div className="min-h-dvh bg-secondary/30">
-            {/* Desktop sidebar */}
-            <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-border bg-background lg:block">
-                <SidebarContent nav={nav} onSignOut={handleSignOut} />
-            </aside>
-
-            {/* Mobile drawer */}
-            {mobileOpen && (
+        <ConsoleFrame
+            sidebar={<SidebarContent nav={nav} onSignOut={handleSignOut} />}
+            mobileDrawer={mobileOpen && (
                 <div className="lg:hidden">
                     <button
                         type="button"
@@ -282,9 +278,8 @@ export function ConsoleShell({
                 </div>
             )}
 
-            <div className="lg:pl-64">
-                {/* Mobile top bar — only holds the drawer toggle. */}
-                <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-xl lg:hidden">
+            mobileHeader={
+                <>
                     <Button
                         variant="ghost"
                         size="sm"
@@ -305,18 +300,11 @@ export function ConsoleShell({
                         Acredia
                     </span>
                     <BrandBadge label={nav.badge} />
-                </header>
-
-                <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-                    {/* A title passed directly to the shell still renders, so
-                        callers that have not moved to <ConsolePage> keep
-                        working unchanged. */}
-                    {(title || actions) && (
-                        <ConsolePage title={title} subtitle={subtitle} actions={actions} />
-                    )}
-                    {children}
-                </main>
-            </div>
-        </div>
+                </>
+            }
+        >
+            {(title || actions) && <ConsolePage title={title} subtitle={subtitle} actions={actions} />}
+            {children}
+        </ConsoleFrame>
     );
 }

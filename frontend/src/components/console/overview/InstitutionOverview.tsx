@@ -2,9 +2,9 @@
 
 import { BarChart2, FileSpreadsheet, List, Upload } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
     InfoField,
-    InstitutionProfileSkeleton,
     InstitutionUnavailableCard,
     WalletPromptCard,
     WalletStatus,
@@ -26,7 +26,7 @@ export function InstitutionOverview() {
     const profile = useInstitutionProfile();
 
     if (profile.loading) {
-        return <InstitutionProfileSkeleton />;
+        return <ConsoleSkeleton hideHeading />;
     }
 
     if (!profile.institutionId) {

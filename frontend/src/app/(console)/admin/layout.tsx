@@ -23,7 +23,7 @@ import { ProtectedRoute } from '@/contexts/AuthContext';
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
     return (
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin']} withShell>
             <ConsoleShell nav={CONSOLE_NAV.admin}>{children}</ConsoleShell>
         </ProtectedRoute>
     );

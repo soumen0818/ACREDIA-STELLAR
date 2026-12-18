@@ -2,28 +2,14 @@
 
 import { Clock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { InfoField } from '@/components/console/ConsoleCards';
 import { useAuth } from '@/contexts/AuthContext';
 
 /**
- * Overview for a session whose role has not resolved, or resolved to one the
- * console has no sections for. Previously these users saw an empty page.
+ * Overview for an account whose role gives it no console sections.
  */
-export function PendingRoleOverview({ resolving }: { resolving?: boolean }) {
+export function PendingRoleOverview() {
     const { user } = useAuth();
-
-    if (resolving) {
-        return (
-            <Card className="p-6">
-                <Skeleton className="mb-4 h-7 w-48" />
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <Skeleton className="h-5 w-40" />
-                    <Skeleton className="h-5 w-32" />
-                </div>
-            </Card>
-        );
-    }
 
     return (
         <div className="space-y-6">

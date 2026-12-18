@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Shield, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 
 /** Label / value pair used by the account-information cards. */
 export function InfoField({ label, children }: { label: string; children: ReactNode }) {
@@ -59,23 +58,6 @@ export function VerificationRequiredCard({ status }: { status: string }) {
                 approved by an administrator and verified on-chain before you can issue academic
                 credentials.
             </p>
-        </Card>
-    );
-}
-
-/** Placeholder while the institution row is being fetched. */
-export function InstitutionProfileSkeleton() {
-    return (
-        <Card className="p-6">
-            <Skeleton className="mb-4 h-7 w-48" />
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {[0, 1, 2].map((index) => (
-                    <div key={index} className="space-y-2">
-                        <Skeleton className="h-4 w-16" />
-                        <Skeleton className="h-5 w-32" />
-                    </div>
-                ))}
-            </div>
         </Card>
     );
 }

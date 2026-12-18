@@ -2,8 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { ConsolePage } from '@/components/console/ConsoleShell';
+import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
-    InstitutionProfileSkeleton,
     InstitutionUnavailableCard,
     VerificationRequiredCard,
     WalletPromptCard,
@@ -44,10 +44,11 @@ export function InstitutionConsolePage({
 }: InstitutionConsolePageProps) {
     const profile = useInstitutionProfile();
 
+    if (profile.loading) {
+        return <ConsoleSkeleton />;
+    }
+
     const body = () => {
-        if (profile.loading) {
-            return <InstitutionProfileSkeleton />;
-        }
         if (!profile.institutionId) {
             return <InstitutionUnavailableCard unlinked={profile.unlinked} />;
         }
@@ -57,13 +58,12 @@ export function InstitutionConsolePage({
         return children(profile);
     };
 
-    const showWalletPrompt =
-        Boolean(walletPrompt) && !profile.loading && Boolean(profile.institutionId) && !profile.address;
-
     return (
         <ConsolePage title={title} subtitle={subtitle} actions={actions}>
             <div className="space-y-6">
-                {showWalletPrompt && <WalletPromptCard message={walletPrompt as string} />}
+                {walletPrompt && profile.institutionId && !profile.address && (
+                    <WalletPromptCard message={walletPrompt} />
+                )}
                 {body()}
             </div>
         </ConsolePage>
