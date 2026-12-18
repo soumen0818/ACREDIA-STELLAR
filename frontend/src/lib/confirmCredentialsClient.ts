@@ -1,4 +1,4 @@
-import { safeGetSession } from './supabase';
+import { api } from './client/apiClient';
 import type { AcrediaVerifiableCredential } from './verifiableCredential';
 
 export interface ConfirmCredentialPayload {
@@ -17,26 +17,8 @@ export async function confirmIssuedCredentials(
     transactionHash: string,
     credentials: ConfirmCredentialPayload[],
 ): Promise<void> {
-    const {
-        data: { session },
-        error: sessionError,
-    } = await safeGetSession();
-
-    if (sessionError || !session?.access_token) {
-        throw new Error('Your session expired. Please sign in again.');
-    }
-
-    const response = await fetch('/api/institution/credentials/confirm', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ transactionHash, credentials }),
+    await api.post('/api/institution/credentials/confirm', {
+        transactionHash,
+        credentials,
     });
-
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload?.success) {
-        throw new Error(payload?.error || 'Failed to confirm issued credential on the server.');
-    }
 }

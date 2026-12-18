@@ -302,16 +302,21 @@ export function extractCredentialIssuedEvents(
     return decoded;
 }
 
-function resolveIssuedAtIso(transaction: unknown): string {
-    const ledgerCloseTime = (transaction as { ledgerCloseTime?: unknown })?.ledgerCloseTime;
-    if (ledgerCloseTime !== undefined && ledgerCloseTime !== null) {
-        const unixSeconds = Number(ledgerCloseTime);
-        if (Number.isFinite(unixSeconds) && unixSeconds > 0) {
-            return new Date(unixSeconds * 1000).toISOString();
-        }
-    }
-
-    return new Date().toISOString();
+export function hasCredentialRevocationEvent(
+    transaction: rpc.Api.GetSuccessfulTransactionResponse,
+    contractId: string,
+    tokenId: string,
+    issuer: string,
+): boolean {
+    return getContractEvents(transaction).some((event) => {
+        const [name, eventTokenId] = readEventTopics(event);
+        return (
+            name === 'credential_revoked' &&
+            eventTokenId === tokenId &&
+            readEventContractId(event) === contractId &&
+            scValToComparableString(readEventData(event).issuer) === issuer
+        );
+    });
 }
 
 export async function verifyIssuedCredentialsTransaction(
@@ -342,7 +347,7 @@ export async function verifyIssuedCredentialsTransaction(
 
     const server = deps.server ?? defaultServer;
 
-    let transaction: unknown;
+    let transaction: rpc.Api.GetTransactionResponse;
     try {
         transaction = await server.getTransaction(transactionHash);
     } catch {
@@ -353,11 +358,7 @@ export async function verifyIssuedCredentialsTransaction(
         );
     }
 
-    const status = typeof (transaction as { status?: unknown })?.status === 'string'
-        ? (transaction as { status: string }).status
-        : '';
-
-    if (status === 'NOT_FOUND') {
+    if (transaction.status === 'NOT_FOUND') {
         return failure(
             'not-found',
             'Transaction was not found on the configured Stellar network.',
@@ -365,11 +366,11 @@ export async function verifyIssuedCredentialsTransaction(
         );
     }
 
-    if (status === 'FAILED') {
+    if (transaction.status === 'FAILED') {
         return failure('failed', 'Issuance transaction failed on Stellar.', 422);
     }
 
-    if (status !== 'SUCCESS') {
+    if (transaction.status !== 'SUCCESS') {
         return failure('pending', 'Issuance transaction has not succeeded yet.', 409);
     }
 
@@ -398,7 +399,7 @@ export async function verifyIssuedCredentialsTransaction(
         eventsByTokenId.set(event.tokenId, event);
     }
 
-    const issuedAtIso = resolveIssuedAtIso(transaction);
+    const issuedAtIso = new Date(transaction.createdAt * 1000).toISOString();
     const verifiedRows: VerifiedCredentialRow[] = [];
 
     for (const item of args.credentials) {

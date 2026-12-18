@@ -211,6 +211,7 @@ describe('issueBatchCredentials', () => {
         expect(summary.succeeded).toBe(1);
         expect(summary.rows[0].status).toBe('success');
         expect(summary.rows[0].tokenId).toBe('1');
+        expect(summary.rows[0].errorMessage).toContain('could not save the credential details');
     });
 });
 

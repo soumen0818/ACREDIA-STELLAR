@@ -128,7 +128,7 @@ describe('credentials: indexer and issuance write in either order', () => {
             [tokenId, institutionId],
         );
 
-    /** What the app's upsert sends through PostgREST. */
+    /** What the server-side confirmation upsert sends through PostgREST. */
     const appUpsert = (c: Client, tokenId: string, institutionId = UNI_D) =>
         c.query(
             `INSERT INTO public.credentials
@@ -147,21 +147,18 @@ describe('credentials: indexer and issuance write in either order', () => {
             [tokenId, institutionId, 'a'.repeat(64)],
         );
 
-    it('lets the issuing app complete a row the indexer wrote first, keeping its share token', async () => {
-        await db.query('BEGIN');
-        try {
-            const indexed = await indexerInsert(db, 'race-2');
+    it('lets confirmation complete an indexer row while preserving its share token and revocation', async () => {
+        await asRole(db, 'service_role', null, async (c) => {
+            const indexed = await indexerInsert(c, 'race-2');
             const shareToken = indexed.rows[0].share_token;
+            await c.query(
+                "UPDATE public.credentials SET revoked = true, revocation_source = 'issuer' WHERE token_id = 'race-2'",
+            );
+            await appUpsert(c, 'race-2');
 
-            await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
-                JSON.stringify({ sub: ISSUER_D, role: 'authenticated' }),
-            ]);
-            await db.query('SET LOCAL ROLE authenticated');
-            await appUpsert(db, 'race-2');
-            await db.query('RESET ROLE');
-
-            const { rows } = await db.query(
-                'SELECT share_token, metadata, document_sha256 FROM public.credentials WHERE token_id = $1',
+            const { rows } = await c.query(
+                `SELECT share_token, metadata, document_sha256, revoked, revocation_source
+                 FROM public.credentials WHERE token_id = $1`,
                 ['race-2'],
             );
             expect(rows).toEqual([
@@ -169,11 +166,11 @@ describe('credentials: indexer and issuance write in either order', () => {
                     share_token: shareToken,
                     metadata: { name: 'issued' },
                     document_sha256: 'a'.repeat(64),
+                    revoked: true,
+                    revocation_source: 'issuer',
                 },
             ]);
-        } finally {
-            await db.query('ROLLBACK');
-        }
+        });
     });
 
     it('never lets the indexer overwrite a row the issuing app wrote', async () => {

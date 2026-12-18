@@ -6,6 +6,7 @@ import {
     type BatchIssueOutcome,
 } from './contracts';
 import { confirmIssuedCredentials } from './confirmCredentialsClient';
+import { api } from './client/apiClient';
 import { buildAcrediaVerifiableCredential, type AcrediaVerifiableCredential } from './verifiableCredential';
 import { validateVerifiableCredential } from './schemas';
 import { runtimeConfig } from './runtimeConfig';
@@ -260,6 +261,7 @@ export async function issueBatchCredentials(
                 Boolean(entry.item && entry.rowResult.success),
             );
 
+        let confirmationError: string | null = null;
         if (successfulItems.length > 0) {
             try {
                 await confirmIssuedCredentials(
@@ -270,24 +272,20 @@ export async function issueBatchCredentials(
                     })),
                 );
             } catch (confirmError) {
-                // The credentials are already valid on-chain even though this
-                // write failed — keep their report status as success rather
-                // than conflating a DB-write failure with an issuance failure.
-                // The indexer backfills a status-only row from the
-                // `credential_issued` event, but the credential's content is
-                // only in this payload (review §3.11c follow-up).
+                confirmationError = 'Issued on Stellar. Acredia could not save the credential details.';
                 captureException(confirmError, {
                     context: 'batchCredentialService_confirm',
                     chunkIndex,
                 });
             }
 
-            for (const { rowResult } of successfulItems) {
-                fetch('/api/notifications/trigger', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ type: 'issued', tokenId: rowResult.tokenId }),
-                }).catch((err) => captureException(err, { context: 'batchCredentialService_notify' }));
+            if (!confirmationError) {
+                for (const { rowResult } of successfulItems) {
+                    void api.post('/api/notifications/trigger', {
+                        type: 'issued',
+                        tokenId: rowResult.tokenId,
+                    }).catch((err) => captureException(err, { context: 'batchCredentialService_notify' }));
+                }
             }
         }
 
@@ -302,7 +300,7 @@ export async function issueBatchCredentials(
                           status: 'success',
                           tokenId: rowResult.tokenId,
                           transactionHash: outcome.transactionHash,
-                          errorMessage: null,
+                          errorMessage: confirmationError,
                       }
                     : {
                           ...baseReport(item.row),
