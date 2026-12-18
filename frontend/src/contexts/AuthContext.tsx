@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { buildAuthRedirect } from '@/lib/authFlow';
 import { resolveUserRoleClient } from '@/lib/roleResolver';
 import { getE2eState } from '@/lib/e2e';
+import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
     createRoleSession,
     INITIAL_SESSION_STATE,
@@ -105,9 +106,11 @@ export function useAuth() {
 export function ProtectedRoute({
     children,
     allowedRoles,
+    withShell,
 }: {
     children: React.ReactNode;
     allowedRoles?: AppRole[];
+    withShell?: boolean;
 }) {
     const { user, loading, userRole } = useAuth();
     const router = useRouter();
@@ -130,35 +133,7 @@ export function ProtectedRoute({
     }, [gate, router]);
 
     if (gate === 'loading') {
-        return (
-            <div className="min-h-dvh bg-gray-50">
-                <nav className="sticky top-0 z-50 border-b border-gray-200 bg-white/90 shadow-sm backdrop-blur-lg">
-                    <div className="container mx-auto px-4 py-4">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-3">
-                                <div className="h-10 w-10 animate-pulse rounded-lg bg-gray-200"></div>
-                                <div className="h-6 w-24 animate-pulse rounded bg-gray-200"></div>
-                            </div>
-                            <div className="flex items-center space-x-4">
-                                <div className="h-9 w-32 animate-pulse rounded-md bg-gray-200"></div>
-                                <div className="h-9 w-24 animate-pulse rounded-md bg-gray-200"></div>
-                            </div>
-                        </div>
-                    </div>
-                </nav>
-                <div className="container mx-auto px-4 py-8">
-                    <div className="mb-8">
-                        <div className="h-10 w-64 animate-pulse rounded bg-gray-200 mb-4"></div>
-                        <div className="h-6 w-48 animate-pulse rounded bg-gray-200"></div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                        <div className="h-40 animate-pulse rounded-xl bg-white shadow-sm border border-gray-200"></div>
-                        <div className="h-40 animate-pulse rounded-xl bg-white shadow-sm border border-gray-200"></div>
-                        <div className="h-40 animate-pulse rounded-xl bg-white shadow-sm border border-gray-200"></div>
-                    </div>
-                </div>
-            </div>
-        );
+        return <ConsoleSkeleton withShell={withShell} />;
     }
 
     if (gate !== 'render') {

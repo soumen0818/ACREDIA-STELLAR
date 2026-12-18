@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConsolePage } from '@/components/console/ConsoleShell';
+import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import { InstitutionOverview } from '@/components/console/overview/InstitutionOverview';
 import { PendingRoleOverview } from '@/components/console/overview/PendingRoleOverview';
 import { StudentOverview } from '@/components/console/overview/StudentOverview';
-import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
 
 import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
 
@@ -55,13 +55,7 @@ function DashboardOverview() {
     }, [userRole, router]);
 
     if (redirecting || userRole === 'admin') {
-        return (
-            <RouteStateScreen
-                title="Opening your console"
-                description="Taking you to the right section…"
-                variant="loading"
-            />
-        );
+        return <ConsoleSkeleton />;
     }
 
     const name = user?.user_metadata?.name || user?.email || 'there';
@@ -87,7 +81,7 @@ function DashboardOverview() {
             ) : userRole === 'student' ? (
                 <StudentOverview />
             ) : (
-                <PendingRoleOverview resolving={userRole === 'loading'} />
+                <PendingRoleOverview />
             )}
         </ConsolePage>
     );

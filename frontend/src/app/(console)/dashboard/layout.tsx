@@ -3,24 +3,11 @@
 import type { ReactNode } from 'react';
 import { ConsoleShell } from '@/components/console/ConsoleShell';
 import { ContinuityBanner } from '@/components/institution/ContinuityBanner';
-import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
 import { getConsoleNav } from '@/lib/consoleNav';
 import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
 
 function DashboardChrome({ children }: { children: ReactNode }) {
     const { userRole } = useAuth();
-
-    // The sidebar differs per role, so wait for the role to resolve rather than
-    // rendering the fallback nav and swapping it a moment later.
-    if (!userRole || userRole === 'loading') {
-        return (
-            <RouteStateScreen
-                title="Opening your console"
-                description="Taking you to the right section…"
-                variant="loading"
-            />
-        );
-    }
 
     return (
         <ConsoleShell nav={getConsoleNav(userRole)}>
@@ -47,7 +34,7 @@ function DashboardChrome({ children }: { children: ReactNode }) {
  */
 export default function DashboardLayout({ children }: { children: ReactNode }) {
     return (
-        <ProtectedRoute>
+        <ProtectedRoute withShell>
             <DashboardChrome>{children}</DashboardChrome>
         </ProtectedRoute>
     );
