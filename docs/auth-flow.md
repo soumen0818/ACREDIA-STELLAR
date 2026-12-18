@@ -433,9 +433,16 @@ if (userRole !== 'admin') return <AccessDenied />;
 
 ### ❌ Using `getSession()` instead of `safeGetSession()`
 
-The `safeGetSession()` wrapper in `src/lib/supabase.ts` handles invalid refresh
-tokens and proactive session renewal. Always prefer it over the raw Supabase
-`getSession()`.
+Use `safeGetSession()` in the browser. It handles invalid refresh tokens and
+proactive session renewal. On the server, use `getServerSession()` from
+`src/lib/supabaseServer.ts`, which verifies the identity with Supabase Auth.
+
+The browser stores new sessions in first-party cookies. People signed in before
+the switch sign in again once. The browser removes this project's old auth keys
+from localStorage on load and when signing out, and Supabase clears the session
+cookies on sign-out. Session cookies use `SameSite=Lax` and `Secure` in
+production. The browser Supabase client needs access to these cookies for token
+refresh and direct queries, so the session cookies are readable by JavaScript.
 
 ---
 

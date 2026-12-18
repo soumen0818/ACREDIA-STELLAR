@@ -1,7 +1,8 @@
-import { createClient } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
 import { normalizeEmail } from './authFlow';
 import { getE2eState } from './e2e';
 import { runtimeConfig } from './runtimeConfig';
+import { supabaseAuthCookieOptions, supabaseAuthStorageKey } from './supabaseAuthCookies';
 
 const supabaseUrl = runtimeConfig.supabase.url;
 const supabaseAnonKey = runtimeConfig.supabase.anonKey;
@@ -14,17 +15,59 @@ if (!supabaseUrl || !supabaseAnonKey) {
     }
 }
 
-export const supabase = createClient(
-    supabaseUrl || 'https://placeholder.supabase.co',
+const browserSupabaseUrl = supabaseUrl || 'https://placeholder.supabase.co';
+
+export const supabase = createBrowserClient(
+    browserSupabaseUrl,
     supabaseAnonKey || 'placeholder',
+    { cookieOptions: supabaseAuthCookieOptions },
 );
+
+function clearLegacyAuthStorage() {
+    if (typeof window === 'undefined') return;
+    try {
+        const key = supabaseAuthStorageKey(browserSupabaseUrl);
+        for (const suffix of ['', '-user', '-code-verifier']) {
+            window.localStorage.removeItem(key + suffix);
+        }
+    } catch {
+        // Some browser contexts restrict access to localStorage.
+    }
+}
+
+clearLegacyAuthStorage();
+
+let emailLinkSession: ReturnType<typeof supabase.auth.setSession> | undefined;
+
+function acceptEmailLinkSession() {
+    if (typeof window === 'undefined') return;
+    const { pathname, hash, search } = window.location;
+    if (!['/auth/accept-invite', '/auth/reset-password', '/auth/login'].includes(pathname)) return;
+    if (emailLinkSession) return emailLinkSession;
+
+    // Admin-issued links and pre-migration recovery links can carry implicit
+    // tokens. New browser-initiated recovery links use the SDK's PKCE flow.
+    const params = new URLSearchParams(hash.slice(1));
+    const access_token = params.get('access_token');
+    const refresh_token = params.get('refresh_token');
+    if (!access_token || !refresh_token) return;
+
+    window.history.replaceState(window.history.state, '', pathname + search);
+    emailLinkSession = supabase.auth.setSession({ access_token, refresh_token }).finally(() => {
+        emailLinkSession = undefined;
+    });
+    return emailLinkSession;
+}
 
 function isInvalidRefreshTokenError(error: unknown): boolean {
     if (!error || typeof error !== 'object') {
         return false;
     }
 
-    const message = 'message' in error ? String((error as { message?: string }).message || '') : '';
+    if ('code' in error && (error.code === 'refresh_token_not_found' || error.code === 'refresh_token_already_used')) {
+        return true;
+    }
+    const message = 'message' in error ? String(error.message || '') : '';
     return message.includes('Invalid Refresh Token') || message.includes('Refresh Token Not Found');
 }
 
@@ -52,6 +95,9 @@ export async function safeGetSession() {
     }
 
     try {
+        const linkSession = await acceptEmailLinkSession();
+        if (linkSession) return linkSession;
+
         const { data, error } = await supabase.auth.getSession();
 
         if (error && isInvalidRefreshTokenError(error)) {
@@ -139,6 +185,10 @@ export async function signOut() {
         return { error: null };
     }
 
-    const { error } = await supabase.auth.signOut();
-    return { error };
+    try {
+        const { error } = await supabase.auth.signOut();
+        return { error };
+    } finally {
+        clearLegacyAuthStorage();
+    }
 }

@@ -47,14 +47,9 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        const authHeader = request.headers.get('authorization') || '';
-        const accessToken = authHeader.toLowerCase().startsWith('bearer ')
-            ? authHeader.slice(7)
-            : '';
-
         const supabase = hasServiceRoleEnv()
             ? getServiceRoleClient()
-            : createUserScopedServerClient(accessToken);
+            : createUserScopedServerClient(authCheck.accessToken);
 
         // ── Pagination & filter params ────────────────────────────────────────
         const { searchParams } = new URL(request.url);

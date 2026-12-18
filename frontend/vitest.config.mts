@@ -1,8 +1,13 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
     resolve: {
         tsconfigPaths: true,
+        alias: {
+            // Next resolves this marker to its empty server entry during builds.
+            'server-only': fileURLToPath(new URL('./node_modules/next/dist/compiled/server-only/empty.js', import.meta.url)),
+        },
     },
     test: {
         environment: 'node',

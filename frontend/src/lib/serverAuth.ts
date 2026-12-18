@@ -5,13 +5,15 @@ import { resolveUserRole } from './roleResolver';
 import { runtimeConfig, serverRuntimeConfig } from './runtimeConfig';
 import { resolveInstitutionForUser, type InstitutionRole } from './institutionMembership';
 import { checkSameOrigin } from './sameOrigin';
+import { getServerSession } from './supabaseServer';
+import { hasSupabaseAuthCookie } from './supabaseAuthCookies';
 
 type AuthenticatedRequest = {
     ok: true;
     userId: string;
     /** The verified Supabase user, for callers that need role resolution. */
     user: User;
-    /** The bearer token that was verified, for building user-scoped clients. */
+    /** The verified access token for building user-scoped clients. */
     accessToken: string;
 };
 
@@ -53,21 +55,6 @@ function hasPublicEnv(): boolean {
 
 export function hasServiceRoleEnv(): boolean {
     return Boolean(supabaseUrl && supabaseServiceRoleKey);
-}
-
-function createAnonClient() {
-    if (!supabaseUrl || !supabaseAnonKey) {
-        throw new Error(
-            'Missing Supabase public environment variables. Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
-        );
-    }
-
-    return createClient(supabaseUrl, supabaseAnonKey, {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-        },
-    });
 }
 
 function createServiceRoleClient() {
@@ -186,7 +173,7 @@ export async function requireAuthenticatedRequest(
     }
 
     const token = getBearerToken(request);
-    if (!token) {
+    if (!token && !hasSupabaseAuthCookie(request.cookies?.getAll() ?? [], supabaseUrl)) {
         return {
             ok: false,
             status: 401,
@@ -194,10 +181,8 @@ export async function requireAuthenticatedRequest(
         };
     }
 
-    const anonClient = createAnonClient();
-    const { data: authData, error: authError } = await anonClient.auth.getUser(token);
-
-    if (authError || !authData.user) {
+    const session = await getServerSession(token ?? undefined);
+    if (!session || session.accessToken === null) {
         return {
             ok: false,
             status: 401,
@@ -207,9 +192,9 @@ export async function requireAuthenticatedRequest(
 
     return {
         ok: true,
-        userId: authData.user.id,
-        user: authData.user,
-        accessToken: token,
+        userId: session.user.id,
+        user: session.user,
+        accessToken: session.accessToken,
     };
 }
 
