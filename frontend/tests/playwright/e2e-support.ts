@@ -1,6 +1,7 @@
-import type { Page } from '@playwright/test';
-import type { E2eAdminInstitution, E2eAdminStats, E2eState } from '@/lib/e2e';
+import { test, type Page } from '@playwright/test';
+import type { E2eAdminInstitution, E2eAdminStats, E2eState } from '../../src/lib/e2e';
 import { assessContinuity } from '../../src/lib/institutionContinuity';
+import { E2E_SESSION_COOKIE } from '../fixtures/e2eSessionCookie';
 
 export function createE2eState(overrides: Partial<E2eState> = {}): E2eState {
     return {
@@ -74,7 +75,35 @@ export function createAdminInstitution(
     };
 }
 
+const seededPages = new WeakSet<Page>();
+
+async function setE2eSessionCookie(page: Page, state: E2eState) {
+    const baseURL = test.info().project.use.baseURL;
+    if (!baseURL) throw new Error('Set use.baseURL in playwright.config.ts to seed an E2E session.');
+
+    const origin = new URL('/', baseURL);
+    const context = page.context();
+    if (!state.enabled || !state.session) {
+        await context.clearCookies({ name: E2E_SESSION_COOKIE, domain: origin.hostname });
+        return;
+    }
+
+    const value = encodeURIComponent(JSON.stringify({
+        user: state.session.user,
+        role: state.role ?? 'unknown',
+    }));
+    await context.addCookies([{
+        name: E2E_SESSION_COOKIE,
+        value,
+        url: origin.href,
+        httpOnly: true,
+        sameSite: 'Lax',
+    }]);
+}
+
 export async function seedE2eState(page: Page, state: E2eState) {
+    if (seededPages.has(page)) return;
+    await setE2eSessionCookie(page, state);
     await page.addInitScript((initialState) => {
         const stored = window.sessionStorage.getItem('__ACREDIA_E2E__');
         if (stored) {
@@ -88,6 +117,7 @@ export async function seedE2eState(page: Page, state: E2eState) {
         window.__ACREDIA_E2E__ = initialState as typeof window.__ACREDIA_E2E__;
         window.sessionStorage.setItem('__ACREDIA_E2E__', JSON.stringify(initialState));
     }, state);
+    seededPages.add(page);
 }
 
 /**
@@ -103,6 +133,7 @@ export async function applyE2eState(page: Page, state: E2eState) {
         window.__ACREDIA_E2E__ = next as typeof window.__ACREDIA_E2E__;
         window.sessionStorage.setItem('__ACREDIA_E2E__', JSON.stringify(next));
     }, state);
+    await setE2eSessionCookie(page, state);
     await page.reload();
 }
 
