@@ -18,11 +18,6 @@ const INSTITUTION_LINK_WALLET_RATE_LIMIT = {
     prefix: 'institution-link-wallet',
 } as const;
 
-function getAccessToken(request: NextRequest): string {
-    const authHeader = request.headers.get('authorization') || '';
-    return authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7) : '';
-}
-
 export async function POST(request: NextRequest) {
     const requestId = request.headers.get('x-request-id') || 'unknown';
     try {
@@ -59,7 +54,7 @@ export async function POST(request: NextRequest) {
 
         const supabase = hasServiceRoleEnv()
             ? getServiceRoleClient()
-            : createUserScopedServerClient(getAccessToken(request));
+            : createUserScopedServerClient(authCheck.accessToken);
 
         const membership = await resolveInstitutionForUser(supabase, authCheck.userId);
 

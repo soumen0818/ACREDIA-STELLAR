@@ -1,7 +1,21 @@
+import 'next/dist/server/node-environment';
+
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config, proxy } from '../src/proxy';
+import { authSession, invalidRefreshError, sessionCookieName, sessionCookieValue } from './fixtures/supabaseSession';
+
+vi.mock('../src/lib/runtimeConfig', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../src/lib/runtimeConfig')>();
+    return {
+        ...actual,
+        runtimeConfig: {
+            ...actual.runtimeConfig,
+            supabase: { url: (await import('./fixtures/supabaseSession')).supabaseUrl, anonKey: 'test-anon-key' },
+        },
+    };
+});
 
 /**
  * src/proxy.ts gives every page a fresh CSP nonce and every request an ID
@@ -23,9 +37,11 @@ function nonceIn(csp: string | null): string | undefined {
     return csp?.match(/'nonce-([^']+)'/)?.[1];
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('proxy', () => {
-    it('puts the same CSP, with its nonce, on the response and the forwarded request', () => {
-        const response = run();
+    it('puts the same CSP, with its nonce, on the response and the forwarded request', async () => {
+        const response = await run();
         const csp = response.headers.get('Content-Security-Policy');
         const nonce = nonceIn(csp);
 
@@ -35,10 +51,9 @@ describe('proxy', () => {
         expect(csp).toContain(`script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`);
     });
 
-    it('generates an unpredictable nonce for every request', () => {
-        const nonces = new Set(
-            Array.from({ length: 50 }, () => nonceIn(run().headers.get('Content-Security-Policy'))),
-        );
+    it('generates an unpredictable nonce for every request', async () => {
+        const responses = await Promise.all(Array.from({ length: 50 }, () => run()));
+        const nonces = new Set(responses.map((response) => nonceIn(response.headers.get('Content-Security-Policy'))));
         expect(nonces.size).toBe(50);
         for (const nonce of nonces) {
             // A base64-encoded random UUID: 128 bits of randomness.
@@ -48,14 +63,57 @@ describe('proxy', () => {
         }
     });
 
-    it('gives each request an ID, on the response and to the route', () => {
-        const response = run('/api/verify/1');
+    it('gives each request an ID, on the response and to the route', async () => {
+        const response = await run('/api/verify/1');
         const id = response.headers.get('x-request-id');
 
         expect(id).toMatch(/^[0-9a-f-]{36}$/);
         expect(forwarded(response, 'x-request-id')).toBe(id);
-        expect(run('/api/verify/1').headers.get('x-request-id')).not.toBe(id);
+        expect((await run('/api/verify/1')).headers.get('x-request-id')).not.toBe(id);
     });
+});
+
+describe('proxy session refresh', () => {
+    const expiredCookie = `theme=light; ${sessionCookieName}=${sessionCookieValue(authSession(-300))}`;
+
+    function request(path: string) {
+        return new NextRequest(`https://acredia.test${path}`, { headers: { cookie: expiredCookie } });
+    }
+
+    it('forwards the refreshed cookies to rendering and the browser while keeping the CSP and request ID', async () => {
+        const session = authSession();
+        const fetchAuth = vi.fn().mockResolvedValueOnce(Response.json(session));
+        vi.stubGlobal('fetch', fetchAuth);
+
+        const response = await proxy(request('/dashboard/credentials'));
+        const refreshedValue = sessionCookieValue(session);
+
+        expect(fetchAuth).toHaveBeenCalledOnce();
+        expect(response.cookies.get(sessionCookieName)).toMatchObject({ value: refreshedValue, sameSite: 'lax' });
+        expect(forwarded(response, 'cookie')).toContain(`${sessionCookieName}=${refreshedValue}`);
+        expect(forwarded(response, 'cookie')).toContain('theme=light');
+        expect(response.headers.get('cache-control')).toContain('no-store');
+        expect(forwarded(response, 'content-security-policy')).toBe(response.headers.get('content-security-policy'));
+        expect(forwarded(response, 'x-request-id')).toBe(response.headers.get('x-request-id'));
+    });
+
+    it('removes an invalid session from both the forwarded request and the browser', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(invalidRefreshError, { status: 400 })));
+
+        const response = await proxy(request('/admin'));
+        expect(response.cookies.get(sessionCookieName)).toMatchObject({ value: '', maxAge: 0 });
+        expect(forwarded(response, 'cookie')).toBe('theme=light');
+    });
+
+    it.each(['/about', '/claim', '/dashboard-preview', '/api/verify/1', '/api/credentials/share/token'])(
+        'skips Supabase for public path %s even when a stale cookie is present',
+        async (path) => {
+            const fetchAuth = vi.fn();
+            vi.stubGlobal('fetch', fetchAuth);
+            expect((await proxy(request(path))).cookies.getAll()).toEqual([]);
+            expect(fetchAuth).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe('proxy matcher', () => {
@@ -74,9 +132,11 @@ describe('proxy matcher', () => {
         }
     });
 
-    it('skips next/link prefetches, which return route data rather than a document', () => {
+    it('skips public next/link prefetches and keeps session refresh available to console prefetches', () => {
         expect(matches('/about', { 'next-router-prefetch': '1' })).toBe(false);
         expect(matches('/about', { purpose: 'prefetch' })).toBe(false);
+        expect(matches('/dashboard/credentials', { 'next-router-prefetch': '1' })).toBe(true);
+        expect(matches('/admin', { purpose: 'prefetch' })).toBe(true);
         // A normal navigation to the same page still gets its nonce.
         expect(matches('/about', { rsc: '1' })).toBe(true);
     });
