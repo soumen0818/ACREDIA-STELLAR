@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { uploadCredentialDocument } from './credentialDocumentUpload';
 import { documentEvidenceId } from './credentialDocuments';
-import { confirmIssuedCredentials } from './confirmCredentialsClient';
+import { confirmIssuedCredentials, type ConfirmCredentialPayload } from './confirmCredentialsClient';
 import { api } from './client/apiClient';
 import { expiryDateToTimestamp } from './credentialValidation';
 import {
@@ -73,6 +73,43 @@ export type CredentialRevokeProgressCallback = (
     step: CredentialRevokeProgressStep,
     txHash?: string,
 ) => void;
+
+/**
+ * The Stellar transaction succeeded but the server did not record the
+ * credential. Carries everything `retrySaveCredential` needs to call only the
+ * (idempotent) confirm endpoint again, without a new transaction (#380).
+ */
+export class CredentialSaveError extends Error {
+    readonly tokenId: string;
+    readonly transactionHash: string;
+    readonly confirmPayload: ConfirmCredentialPayload[];
+
+    constructor(
+        issued: { tokenId: string; transactionHash: string; confirmPayload: ConfirmCredentialPayload[] },
+        cause: unknown,
+    ) {
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        super(`Credential issued on Stellar but not saved in Acredia: ${reason}`, { cause });
+        this.name = 'CredentialSaveError';
+        this.tokenId = issued.tokenId;
+        this.transactionHash = issued.transactionHash;
+        this.confirmPayload = issued.confirmPayload;
+    }
+}
+
+function notifyIssued(tokenId: string): void {
+    void api.post('/api/notifications/trigger', { type: 'issued', tokenId })
+        .catch((err) => captureException(err, { context: 'triggerIssuedEmail' }));
+}
+
+/**
+ * Re-sends only the confirm request behind a CredentialSaveError. Issues no
+ * new Stellar transaction; the server verifies the original one (#380).
+ */
+export async function retrySaveCredential(error: CredentialSaveError): Promise<void> {
+    await confirmIssuedCredentials(error.transactionHash, error.confirmPayload);
+    notifyIssued(error.tokenId);
+}
 
 export async function issueCredential(
     data: CredentialData,
@@ -158,6 +195,10 @@ export async function issueCredential(
         const credentialHash = await generateCredentialHash(metadata);
         debugLog('Credential hash generated.');
 
+        if (!data.institutionId) {
+            throw new Error('Missing institution ID. Please refresh and try again.');
+        }
+
         debugLog('Issuing credential on Stellar network.');
         const { tokenId, transactionHash } = await issueCredentialOnStellar(
             data.studentWallet,
@@ -168,20 +209,16 @@ export async function issueCredential(
         );
         debugLog(`Credential issued on Stellar. Token ID: ${tokenId}`);
 
-        if (!data.institutionId) {
-            throw new Error('Missing institution ID. Please refresh and try again.');
-        }
-
         debugLog('Confirming issued credential with the server.');
         onProgress?.('save-database');
-        await confirmIssuedCredentials(transactionHash, [
-            {
-                tokenId,
-                metadata,
-                documentPath: document.path,
-                documentSha256: document.sha256,
-            },
-        ]);
+        const confirmPayload: ConfirmCredentialPayload[] = [
+            { tokenId, metadata, documentPath: document.path, documentSha256: document.sha256 },
+        ];
+        try {
+            await confirmIssuedCredentials(transactionHash, confirmPayload);
+        } catch (confirmError) {
+            throw new CredentialSaveError({ tokenId, transactionHash, confirmPayload }, confirmError);
+        }
 
         debugLog('Credential saved to the database.');
         recordMetric('issuance.success', 1, {
@@ -189,13 +226,11 @@ export async function issueCredential(
             institutionId: data.institutionId,
         });
 
-        // Trigger transactional email
-        void api.post('/api/notifications/trigger', { type: 'issued', tokenId })
-            .catch((err) => captureException(err, { context: 'triggerIssuedEmail' }));
+        notifyIssued(tokenId);
 
         return { tokenId, transactionHash };
     } catch (error) {
-        recordMetric('issuance.failure', 1, {
+        recordMetric(error instanceof CredentialSaveError ? 'issuance.unsaved' : 'issuance.failure', 1, {
             credentialType: data.credentialType,
             institutionId: data.institutionId,
         });

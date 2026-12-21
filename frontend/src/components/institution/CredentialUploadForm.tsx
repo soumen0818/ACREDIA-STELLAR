@@ -13,7 +13,9 @@ import {
 } from '@/components/ui/dialog';
 import { Loader2, ExternalLink } from 'lucide-react';
 import {
+    CredentialSaveError,
     issueCredential,
+    retrySaveCredential,
     type CredentialData,
     type CredentialIssueProgressStep,
 } from '@/lib/credentialService';
@@ -57,6 +59,9 @@ export function CredentialUploadForm({
         'validate' | CredentialIssueProgressStep | null
     >(null);
     const [txHash, setTxHash] = useState<string | null>(null);
+    // Issued on Stellar but not saved in Acredia; blocks new submissions
+    // until "Retry saving" succeeds (#380).
+    const [unsaved, setUnsaved] = useState<CredentialSaveError | null>(null);
 
     const [formData, setFormData] = useState({
         studentName: '',
@@ -176,10 +181,54 @@ export function CredentialUploadForm({
         toast.success('File selected successfully');
     };
 
+    const resetForm = () => {
+        setFormData({
+            studentName: '',
+            studentWallet: '',
+            studentEmail: '',
+            credentialType: 'diploma',
+            degree: '',
+            major: '',
+            gpa: '',
+            issueDate: new Date().toISOString().split('T')[0],
+            expiresAt: '',
+        });
+        setSelectedFile(null);
+        setPreviewUrl(null);
+        setSubjects([]);
+        setValidationErrors([]);
+        setProgressStep(null);
+        setTxHash(null);
+        setUnsaved(null);
+    };
+
+    const handleRetrySave = async () => {
+        if (!unsaved || isSubmitting) {
+            return;
+        }
+
+        setIsSubmitting(true);
+        toast.loading('Saving credential...', { id: 'issue-credential' });
+        try {
+            await retrySaveCredential(unsaved);
+            toast.success(`Credential saved. Token ID: ${unsaved.tokenId}`, { id: 'issue-credential' });
+            resetForm();
+            onSuccess?.();
+        } catch (error: unknown) {
+            captureException(error, { context: 'handleRetrySave' });
+            toast.error(
+                `Still could not save the credential: ${error instanceof Error ? error.message : String(error)}`,
+                { id: 'issue-credential' },
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (isSubmitting) {
+        if (isSubmitting || unsaved) {
             return;
         }
 
@@ -196,7 +245,7 @@ export function CredentialUploadForm({
     };
 
     const handleConfirmIssue = async () => {
-        if (isSubmitting) {
+        if (isSubmitting || unsaved) {
             return;
         }
 
@@ -256,31 +305,18 @@ export function CredentialUploadForm({
                 duration: 5000,
             });
 
-            // Reset form
-            setFormData({
-                studentName: '',
-                studentWallet: '',
-                studentEmail: '',
-                credentialType: 'diploma',
-                degree: '',
-                major: '',
-                gpa: '',
-                issueDate: new Date().toISOString().split('T')[0],
-                expiresAt: '',
-            });
-            setSelectedFile(null);
-            setPreviewUrl(null);
-            setSubjects([]);
-            setValidationErrors([]);
-            setProgressStep(null);
-            setTxHash(null);
-
-            // Call success callback
-            if (onSuccess) {
-                onSuccess();
-            }
+            resetForm();
+            onSuccess?.();
         } catch (error: unknown) {
             captureException(error, { context: 'handleConfirmIssue' });
+            if (error instanceof CredentialSaveError) {
+                setUnsaved(error);
+                toast.warning('Credential issued on Stellar but not yet saved in Acredia. Retry saving below.', {
+                    id: 'issue-credential',
+                    duration: 8000,
+                });
+                return;
+            }
             toast.error((error instanceof Error ? error.message : String(error)) || 'Failed to issue credential', {
                 id: 'issue-credential',
             });
@@ -363,9 +399,37 @@ export function CredentialUploadForm({
                             </a>
                         </div>
                     )}
+                    {unsaved && (
+                        <div className="mb-4 space-y-2 rounded-lg border border-warning/25 bg-warning/8 p-3 text-sm">
+                            <p className="font-semibold text-foreground">
+                                Credential issued on Stellar, but not yet saved in Acredia.
+                            </p>
+                            <p className="text-muted-foreground">
+                                Token ID {unsaved.tokenId}. Do not issue it again; retry saving the details instead.{' '}
+                                <a
+                                    href={getExplorerTxUrl(unsaved.transactionHash)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                                >
+                                    View transaction <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                            </p>
+                            <Button type="button" variant="outline" onClick={handleRetrySave} disabled={isSubmitting}>
+                                {isSubmitting ? (
+                                    <>
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        Saving...
+                                    </>
+                                ) : (
+                                    'Retry saving'
+                                )}
+                            </Button>
+                        </div>
+                    )}
                     <Button
                         type="submit"
-                        disabled={isSubmitting || !selectedFile}
+                        disabled={isSubmitting || !selectedFile || unsaved !== null}
                         className="w-full "
                     >
                         {isSubmitting ? (

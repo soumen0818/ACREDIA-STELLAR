@@ -212,6 +212,52 @@ describe('issueBatchCredentials', () => {
         expect(summary.rows[0].status).toBe('success');
         expect(summary.rows[0].tokenId).toBe('1');
         expect(summary.rows[0].errorMessage).toContain('could not save the credential details');
+        // The confirm payload is kept so the summary can retry saving without a new transaction (#380).
+        expect(summary.unsaved).toEqual([
+            { transactionHash: 'tx-1', credentials: [expect.objectContaining({ tokenId: '1' })] },
+        ]);
+    });
+});
+
+describe('retrySaveBatch', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    async function unsavedSummary() {
+        const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
+        const { issueBatchCredentials } = await import('../src/lib/batchCredentialService');
+        mockConfirmIssuedCredentials.mockRejectedValueOnce(new Error('server unavailable'));
+        vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue({
+            transactionHash: 'tx-1',
+            results: [{ index: 0, success: true, tokenId: '1', errorCode: null }],
+        });
+        return issueBatchCredentials([makeRow()], context);
+    }
+
+    it('re-sends only the confirm call and clears the row warning once saved', async () => {
+        const { retrySaveBatch } = await import('../src/lib/batchCredentialService');
+        const { batchIssueCredentialOnStellar } = await import('../src/lib/contracts');
+        const summary = await unsavedSummary();
+        mockConfirmIssuedCredentials.mockResolvedValueOnce(undefined);
+
+        const result = await retrySaveBatch(summary);
+
+        expect(batchIssueCredentialOnStellar).toHaveBeenCalledTimes(1);
+        expect(mockConfirmIssuedCredentials).toHaveBeenLastCalledWith('tx-1', summary.unsaved[0].credentials);
+        expect(result.unsaved).toEqual([]);
+        expect(result.rows[0]).toMatchObject({ status: 'success', tokenId: '1', errorMessage: null });
+    });
+
+    it('keeps the chunk unsaved when the confirm call fails again', async () => {
+        const { retrySaveBatch } = await import('../src/lib/batchCredentialService');
+        const summary = await unsavedSummary();
+        mockConfirmIssuedCredentials.mockRejectedValueOnce(new Error('still down'));
+
+        const result = await retrySaveBatch(summary);
+
+        expect(result.unsaved).toEqual(summary.unsaved);
+        expect(result.rows[0].errorMessage).toContain('could not save the credential details');
     });
 });
 
@@ -224,6 +270,7 @@ describe('buildBatchIssuanceReportCsv', () => {
             succeeded: 1,
             failed: 1,
             remainingRows: [],
+            unsaved: [],
             rows: [
                 {
                     rowNumber: 1,

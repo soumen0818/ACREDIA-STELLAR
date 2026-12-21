@@ -5,7 +5,7 @@ import {
     generateCredentialHash,
     type BatchIssueOutcome,
 } from './contracts';
-import { confirmIssuedCredentials } from './confirmCredentialsClient';
+import { confirmIssuedCredentials, type ConfirmCredentialPayload } from './confirmCredentialsClient';
 import { api } from './client/apiClient';
 import { buildAcrediaVerifiableCredential, type AcrediaVerifiableCredential } from './verifiableCredential';
 import { validateVerifiableCredential } from './schemas';
@@ -38,6 +38,12 @@ export interface BatchIssuanceRowReport {
     errorMessage: string | null;
 }
 
+/** A chunk issued on Stellar whose server confirm failed; `retrySaveBatch` re-sends it (#380). */
+export interface UnsavedChunk {
+    transactionHash: string;
+    credentials: ConfirmCredentialPayload[];
+}
+
 export interface BatchIssuanceSummary {
     total: number;
     succeeded: number;
@@ -45,6 +51,15 @@ export interface BatchIssuanceSummary {
     rows: BatchIssuanceRowReport[];
     /** Rows from chunks that were never attempted because an earlier chunk failed outright. */
     remainingRows: CsvCredentialRow[];
+    /** Chunks issued on Stellar but not yet saved in Acredia. */
+    unsaved: UnsavedChunk[];
+}
+
+const UNSAVED_MESSAGE = 'Issued on Stellar. Acredia could not save the credential details.';
+
+function notifyIssued(tokenId: string): void {
+    void api.post('/api/notifications/trigger', { type: 'issued', tokenId })
+        .catch((err) => captureException(err, { context: 'batchCredentialService_notify' }));
 }
 
 export type BatchIssuancePhase = 'validating' | 'preparing' | 'signing' | 'saving-db';
@@ -215,6 +230,7 @@ export async function issueBatchCredentials(
     const chunks = chunkRows(readyRows, MAX_BATCH_CHUNK_SIZE);
     const totalChunks = chunks.length;
     let remainingRows: CsvCredentialRow[] = [];
+    const unsaved: UnsavedChunk[] = [];
     let processedSoFar = 0;
 
     for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
@@ -263,29 +279,20 @@ export async function issueBatchCredentials(
 
         let confirmationError: string | null = null;
         if (successfulItems.length > 0) {
+            const credentials: ConfirmCredentialPayload[] = successfulItems.map(({ rowResult, item }) => ({
+                tokenId: rowResult.tokenId as string,
+                metadata: item.metadata,
+            }));
             try {
-                await confirmIssuedCredentials(
-                    outcome.transactionHash,
-                    successfulItems.map(({ rowResult, item }) => ({
-                        tokenId: rowResult.tokenId as string,
-                        metadata: item.metadata,
-                    })),
-                );
+                await confirmIssuedCredentials(outcome.transactionHash, credentials);
+                for (const { tokenId } of credentials) notifyIssued(tokenId);
             } catch (confirmError) {
-                confirmationError = 'Issued on Stellar. Acredia could not save the credential details.';
+                confirmationError = UNSAVED_MESSAGE;
+                unsaved.push({ transactionHash: outcome.transactionHash, credentials });
                 captureException(confirmError, {
                     context: 'batchCredentialService_confirm',
                     chunkIndex,
                 });
-            }
-
-            if (!confirmationError) {
-                for (const { rowResult } of successfulItems) {
-                    void api.post('/api/notifications/trigger', {
-                        type: 'issued',
-                        tokenId: rowResult.tokenId,
-                    }).catch((err) => captureException(err, { context: 'batchCredentialService_notify' }));
-                }
             }
         }
 
@@ -321,6 +328,39 @@ export async function issueBatchCredentials(
         failed: rows.length - succeeded,
         rows: reports,
         remainingRows,
+        unsaved,
+    };
+}
+
+/**
+ * Re-sends the confirm request for every unsaved chunk. Issues no new Stellar
+ * transaction; the server verifies the original ones (#380). Rows that are
+ * now saved lose their error message; chunks that still fail stay in
+ * `unsaved` so the caller can offer another retry.
+ */
+export async function retrySaveBatch(summary: BatchIssuanceSummary): Promise<BatchIssuanceSummary> {
+    const stillUnsaved: UnsavedChunk[] = [];
+    const savedTokenIds = new Set<string>();
+
+    for (const chunk of summary.unsaved) {
+        try {
+            await confirmIssuedCredentials(chunk.transactionHash, chunk.credentials);
+            for (const { tokenId } of chunk.credentials) {
+                savedTokenIds.add(tokenId);
+                notifyIssued(tokenId);
+            }
+        } catch (error) {
+            captureException(error, { context: 'batchCredentialService_retrySave' });
+            stillUnsaved.push(chunk);
+        }
+    }
+
+    return {
+        ...summary,
+        unsaved: stillUnsaved,
+        rows: summary.rows.map((row) =>
+            row.tokenId !== null && savedTokenIds.has(row.tokenId) ? { ...row, errorMessage: null } : row,
+        ),
     };
 }
 
