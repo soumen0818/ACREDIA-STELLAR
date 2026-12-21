@@ -6,9 +6,9 @@ import { captureException } from './lib/debug';
 import { runtimeConfig } from './lib/runtimeConfig';
 import { hasSupabaseAuthCookie } from './lib/supabaseAuthCookies';
 
-function needsSessionRefresh(pathname: string, hasBearer: boolean): boolean {
-    if (/^\/(dashboard|admin)(\/|$)/.test(pathname)) return true;
-    return !hasBearer && (
+function needsSessionRefresh(pathname: string): boolean {
+    return (
+        /^\/(dashboard|admin)(\/|$)/.test(pathname) ||
         /^\/api\/(account|admin|institution|student)(\/|$)/.test(pathname) ||
         /^\/api\/credentials\/[^/]+\/document$/.test(pathname) ||
         pathname === '/api/auth/accept-invite' ||
@@ -44,7 +44,7 @@ export async function proxy(request: NextRequest) {
     const authHeaders = new Headers();
     const { url, anonKey } = runtimeConfig.supabase;
     if (
-        needsSessionRefresh(request.nextUrl.pathname, /^Bearer\s/i.test(request.headers.get('authorization') ?? '')) &&
+        needsSessionRefresh(request.nextUrl.pathname) &&
         anonKey &&
         hasSupabaseAuthCookie(request.cookies.getAll(), url)
     ) {

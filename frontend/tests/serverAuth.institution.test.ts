@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
+import { cookieRequest } from './fixtures/cookieRequest';
 
 type SupabaseMockState = {
     tokenUserId?: string;
@@ -16,14 +17,14 @@ const state: SupabaseMockState = {};
 /** Records which client each query ran through, to prove the fallback path. */
 const queriedTables: Array<{ key: string; table: string }> = [];
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@supabase/supabase-js', async () => {
+    const { cookieSessionAuth } = await import('./fixtures/cookieRequest');
+    return {
     createClient: vi.fn((_url: string, key: string) => ({
-        auth: {
-            getUser: vi.fn(async () => ({
-                data: state.tokenUserId ? { user: { id: state.tokenUserId } } : { user: null },
-                error: state.tokenUserId ? null : new Error('Invalid token'),
-            })),
-        },
+        auth: cookieSessionAuth(vi.fn(async () => ({
+            data: state.tokenUserId ? { user: { id: state.tokenUserId } } : { user: null },
+            error: state.tokenUserId ? null : new Error('Invalid token'),
+        }))),
         from: vi.fn((table: string) => {
             queriedTables.push({ key, table });
 
@@ -74,6 +75,15 @@ vi.mock('@supabase/supabase-js', () => ({
             return builder;
         }),
     })),
+    };
+});
+vi.mock('next/headers', async () => ({
+    cookies: (await import('./fixtures/cookieRequest')).sessionCookieStore,
+}));
+// @supabase/ssr is externalized, so its own import of supabase-js bypasses the mock above.
+vi.mock('@supabase/ssr', async () => ({
+    createServerClient: async (url: string, key: string) =>
+        (await import('@supabase/supabase-js')).createClient(url, key),
 }));
 
 async function loadGuard({ serviceRole = true }: { serviceRole?: boolean } = {}) {
@@ -91,12 +101,8 @@ async function loadGuard({ serviceRole = true }: { serviceRole?: boolean } = {})
     return mod.requireInstitutionRequest;
 }
 
-function request(headers: Record<string, string> = {}): NextRequest {
-    return { headers: new Headers(headers) } as NextRequest;
-}
-
 function authorizedRequest(): NextRequest {
-    return request({ authorization: 'Bearer valid-token' });
+    return cookieRequest('GET');
 }
 
 describe('requireInstitutionRequest', () => {
@@ -110,17 +116,20 @@ describe('requireInstitutionRequest', () => {
         });
     });
 
-    it('rejects a request with no Authorization header', async () => {
+    it('rejects a request with no session cookie, even with a bearer token', async () => {
         const requireInstitutionRequest = await loadGuard();
+        const bearerOnly = new NextRequest('https://acredia.test/api/protected', {
+            headers: { authorization: 'Bearer valid-token' },
+        });
 
-        await expect(requireInstitutionRequest(request())).resolves.toEqual({
+        await expect(requireInstitutionRequest(bearerOnly)).resolves.toEqual({
             ok: false,
             status: 401,
             error: 'Missing access token',
         });
     });
 
-    it('rejects a request with an unverifiable token', async () => {
+    it('rejects a cookie session the Auth server will not verify', async () => {
         state.tokenUserId = undefined;
         const requireInstitutionRequest = await loadGuard();
 
@@ -212,7 +221,7 @@ describe('requireInstitutionRequest', () => {
         });
     });
 
-    it('falls back to a token-scoped client when no service role key is configured', async () => {
+    it('falls back to a client scoped to the cookie session token when no service role key is configured', async () => {
         Object.assign(state, { tokenUserId: 'institution-user', institutionId: 'institution-1' });
         const requireInstitutionRequest = await loadGuard({ serviceRole: false });
 

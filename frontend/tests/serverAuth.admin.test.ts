@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { NextRequest } from 'next/server';
+import { cookieRequest } from './fixtures/cookieRequest';
 
 type SupabaseMockState = {
     tokenUserId?: string;
@@ -11,18 +11,18 @@ type SupabaseMockState = {
 
 const state: SupabaseMockState = {};
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@supabase/supabase-js', async () => {
+    const { cookieSessionAuth } = await import('./fixtures/cookieRequest');
+    return {
     createClient: vi.fn((_url: string, key: string) => {
         if (key === 'anon-key') {
             return {
-                auth: {
-                    getUser: vi.fn(async () => ({
-                        data: state.tokenUserId
-                            ? { user: { id: state.tokenUserId } }
-                            : { user: null },
-                        error: state.tokenUserId ? null : new Error('Invalid token'),
-                    })),
-                },
+                auth: cookieSessionAuth(vi.fn(async () => ({
+                    data: state.tokenUserId
+                        ? { user: { id: state.tokenUserId } }
+                        : { user: null },
+                    error: state.tokenUserId ? null : new Error('Invalid token'),
+                }))),
             };
         }
 
@@ -49,6 +49,15 @@ vi.mock('@supabase/supabase-js', () => ({
             })),
         };
     }),
+    };
+});
+vi.mock('next/headers', async () => ({
+    cookies: (await import('./fixtures/cookieRequest')).sessionCookieStore,
+}));
+// @supabase/ssr is externalized, so its own import of supabase-js bypasses the mock above.
+vi.mock('@supabase/ssr', async () => ({
+    createServerClient: async (url: string, key: string) =>
+        (await import('@supabase/supabase-js')).createClient(url, key),
 }));
 
 describe('requireAdminRequest', () => {
@@ -63,12 +72,8 @@ describe('requireAdminRequest', () => {
         return mod.requireAdminRequest;
     }
 
-    function requestWithToken(): NextRequest {
-        return {
-            headers: new Headers({
-                authorization: 'Bearer valid-token',
-            }),
-        } as NextRequest;
+    function requestWithToken() {
+        return cookieRequest('GET');
     }
 
     it('allows an allowlisted email with an admin profile', async () => {

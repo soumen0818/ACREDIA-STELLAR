@@ -37,18 +37,6 @@ export function isTrustedAdminEmail(email: string, allowlist = adminEmailAllowli
     return allowedEmails.includes(email.toLowerCase());
 }
 
-function getBearerToken(request: NextRequest): string | null {
-    const authHeader = request.headers.get('authorization');
-    if (!authHeader) return null;
-
-    const [scheme, token] = authHeader.split(' ');
-    if (scheme?.toLowerCase() !== 'bearer' || !token) {
-        return null;
-    }
-
-    return token;
-}
-
 function hasPublicEnv(): boolean {
     return Boolean(supabaseUrl && supabaseAnonKey);
 }
@@ -172,8 +160,9 @@ export async function requireAuthenticatedRequest(
         };
     }
 
-    const token = getBearerToken(request);
-    if (!token && !hasSupabaseAuthCookie(request.cookies?.getAll() ?? [], supabaseUrl)) {
+    // Browser calls authenticate with the Supabase session cookie only. Bearer
+    // tokens are not accepted here; /api/verify keeps its own x-api-key path.
+    if (!hasSupabaseAuthCookie(request.cookies?.getAll() ?? [], supabaseUrl)) {
         return {
             ok: false,
             status: 401,
@@ -181,7 +170,7 @@ export async function requireAuthenticatedRequest(
         };
     }
 
-    const session = await getServerSession(token ?? undefined);
+    const session = await getServerSession();
     if (!session || session.accessToken === null) {
         return {
             ok: false,
