@@ -16,6 +16,7 @@ import {
 import {
     issueBatchCredentials,
     downloadBatchIssuanceReport,
+    retrySaveBatch,
     type BatchIssuanceProgress,
     type BatchIssuanceSummary,
 } from '@/lib/batchCredentialService';
@@ -159,6 +160,30 @@ export function BatchCredentialImport({
         }
     };
 
+    // Re-sends only the server confirm for chunks already issued on Stellar (#380).
+    const handleRetrySave = async () => {
+        if (!summary || summary.unsaved.length === 0) {
+            return;
+        }
+
+        setIsBusy(true);
+        toast.loading('Saving issued credentials...', { id: 'batch-issue' });
+        try {
+            const result = await retrySaveBatch(summary);
+            setSummary(result);
+            if (result.unsaved.length === 0) {
+                toast.success('All issued credentials are now saved in Acredia.', { id: 'batch-issue' });
+                onSuccess?.();
+            } else {
+                toast.error('Some credentials still could not be saved. Try again in a moment.', {
+                    id: 'batch-issue',
+                });
+            }
+        } finally {
+            setIsBusy(false);
+        }
+    };
+
     const handleReset = () => {
         setPhase('select');
         setFileName(null);
@@ -254,6 +279,7 @@ export function BatchCredentialImport({
                             ? () => handleIssue(summary.remainingRows)
                             : undefined
                     }
+                    onRetrySave={summary.unsaved.length > 0 ? handleRetrySave : undefined}
                     onStartOver={handleReset}
                 />
             )}
@@ -356,14 +382,17 @@ function BatchSummaryView({
     isBusy,
     onDownloadReport,
     onRetryRemaining,
+    onRetrySave,
     onStartOver,
 }: {
     summary: BatchIssuanceSummary;
     isBusy: boolean;
     onDownloadReport: () => void;
     onRetryRemaining?: () => void;
+    onRetrySave?: () => void;
     onStartOver: () => void;
 }) {
+    const unsavedCount = summary.unsaved.reduce((n, chunk) => n + chunk.credentials.length, 0);
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3 text-center">
@@ -430,6 +459,12 @@ function BatchSummaryView({
                         <RotateCcw className="mr-2 h-4 w-4" />
                         Retry {summary.remainingRows.length} remaining row
                         {summary.remainingRows.length === 1 ? '' : 's'}
+                    </Button>
+                )}
+                {onRetrySave && (
+                    <Button type="button" variant="outline" onClick={onRetrySave} disabled={isBusy}>
+                        <RotateCcw className="mr-2 h-4 w-4" />
+                        Retry saving {unsavedCount} issued credential{unsavedCount === 1 ? '' : 's'}
                     </Button>
                 )}
                 <Button type="button" onClick={onStartOver} disabled={isBusy}>
