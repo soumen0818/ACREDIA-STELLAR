@@ -869,11 +869,11 @@ Each line is roughly one GitHub issue. The labels are suggestions.
 
 ### Phase 2 — Auth architecture (week 3) `area:auth`
 
-- [ ] Adopt `@supabase/ssr` (cookie sessions). (§4.4)
+- [x] Adopt `@supabase/ssr` (cookie sessions). (§4.4) *Done 2026-12-21: [ADR 0008](../decisions/0008-cookie-sessions.md). `lib/supabase.ts` uses `createBrowserClient`, `lib/supabaseServer.ts` adds `createServerSupabaseClient` and `getServerSession`, `proxy.ts` refreshes the cookie on console and API paths.*
 - [ ] `proxy.ts` redirects for `/dashboard/*` and `/admin/*`. A server layout resolves role and profile. (§4.4)
 - [ ] Delete the per-page `ProtectedRoute`. One layout-accurate skeleton per segment. (§4.4)
-- [ ] API routes read the cookie session. `lib/client/apiClient.ts` replaces 14 hand-rolled fetches. (§6.3)
-- [ ] Server-side credential confirm endpoint. Remove client `INSERT`/`UPDATE` RLS on `credentials`. (§3.6)
+- [x] API routes read the cookie session. `lib/client/apiClient.ts` replaces 14 hand-rolled fetches. (§6.3) *Done 2026-12-21 (#367): the guards in `lib/serverAuth.ts` accept the cookie only, behind `checkSameOrigin`; bearer tokens from the browser are rejected. `apiClient.ts` exists and the console uses it; a few public or unauthenticated fetches remain outside it.*
+- [x] Server-side credential confirm endpoint. Remove client `INSERT`/`UPDATE` RLS on `credentials`. (§3.6) *Done 2026-12-21: `/api/institution/credentials/confirm` and `/revoke`; migration `20261218000000_lock_down_credential_writes.sql` drops the two policies.*
 
 ### Phase 3 — UX overhaul of core flows (weeks 4–5) `area:ux`
 
