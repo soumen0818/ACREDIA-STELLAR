@@ -226,8 +226,11 @@ import { ProtectedRoute } from '@/contexts/AuthContext';
 ## 6. Server-Side API Route Protection
 
 Server-side guards live in
-[`src/lib/serverAuth.ts`](src/lib/serverAuth.ts). They validate the `Bearer`
-token from the `Authorization` header and return a discriminated union:
+[`src/lib/serverAuth.ts`](src/lib/serverAuth.ts). They read the Supabase
+session cookie (the browser sends it with `credentials: 'same-origin'`; no
+`Authorization` header), verify the identity with Supabase Auth through
+`getServerSession()`, and return a discriminated union. Bearer tokens are not
+accepted; `/api/verify` keeps its own `x-api-key` path.
 
 ```ts
 type AuthResult =

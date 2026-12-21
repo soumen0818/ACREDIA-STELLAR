@@ -29,7 +29,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { captureException } from '@/lib/debug';
-import { safeGetSession } from '@/lib/supabase';
 import {
     downloadStudentCsvTemplate,
     parseStudentCsv,
@@ -52,23 +51,14 @@ interface Student {
     createdAt: string | null;
 }
 
-/** Calls an institution API route with the caller's session attached. */
+/** Calls an institution API route; the Supabase session cookie carries auth. */
 async function institutionFetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const {
-        data: { session },
-    } = await safeGetSession();
-
-    if (!session?.access_token) {
-        throw new Error('Your session expired. Please sign in again.');
-    }
-
     const headers = new Headers(options?.headers);
-    headers.set('Authorization', `Bearer ${session.access_token}`);
     if (options?.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
     }
 
-    const response = await fetch(path, { ...options, headers });
+    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
     const payload = await response.json().catch(() => null);
 
     if (!response.ok || !payload?.success) {

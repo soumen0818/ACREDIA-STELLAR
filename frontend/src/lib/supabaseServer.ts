@@ -1,5 +1,5 @@
 import { createServerClient, type CookieMethodsServer } from '@supabase/ssr';
-import { createClient, type User } from '@supabase/supabase-js';
+import type { User } from '@supabase/supabase-js';
 import { readE2eSession, type E2eServerSession } from './e2eServerSession';
 import { runtimeConfig } from './runtimeConfig';
 import { hasSupabaseAuthCookie, supabaseAuthCookieOptions } from './supabaseAuthCookies';
@@ -32,16 +32,7 @@ export async function createServerSupabaseClient(adapter?: CookieMethodsServer) 
     return createServerClient(url, anonKey, { cookies: adapter, cookieOptions: supabaseAuthCookieOptions });
 }
 
-export async function getServerSession(accessToken?: string): Promise<ServerSession | null> {
-    if (accessToken) {
-        // Existing API integrations still authenticate with explicit bearer tokens.
-        const client = createClient(url, anonKey, {
-            auth: { persistSession: false, autoRefreshToken: false },
-        });
-        const { data, error } = await client.auth.getUser(accessToken);
-        return !error && data.user ? { user: data.user, accessToken } : null;
-    }
-
+export async function getServerSession(): Promise<ServerSession | null> {
     const { cookies } = await import('next/headers');
     const store = await cookies();
     const testSession = readE2eSession(store);

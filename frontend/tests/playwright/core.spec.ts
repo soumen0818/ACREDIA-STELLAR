@@ -109,7 +109,8 @@ test('confirms a signed CSV batch through the authenticated API', async ({ page 
     await page.getByRole('button', { name: 'Issue 2 credentials' }).click();
     const request = await confirmation;
     expect(request.method()).toBe('POST');
-    expect(request.headers().authorization).toBe('Bearer e2e-access-token');
+    // Browser calls authenticate with the session cookie, never a bearer header.
+    expect(request.headers().authorization).toBeUndefined();
     expect(request.postDataJSON()).toMatchObject({
         transactionHash: 'e2e-batch-tx-1',
         credentials: [

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { exampleCookieHeader } from './fixtures/cookieRequest';
 
 type MockDbState = {
     // No auth_user_id: the column was dropped (#308); the POC is found by membership.
@@ -58,16 +59,16 @@ function ownerLookup() {
     return builder;
 }
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@supabase/supabase-js', async () => {
+    const { cookieSessionAuth } = await import('./fixtures/cookieRequest');
+    return {
     createClient: vi.fn((_url: string, key: string) => {
         if (key === 'anon-key') {
             return {
-                auth: {
-                    getUser: vi.fn(async () => ({
-                        data: { user: { id: 'admin-user-id' } },
-                        error: null,
-                    })),
-                },
+                auth: cookieSessionAuth(vi.fn(async () => ({
+                    data: { user: { id: 'admin-user-id' } },
+                    error: null,
+                }))),
             };
         }
 
@@ -185,6 +186,15 @@ vi.mock('@supabase/supabase-js', () => ({
             })),
         };
     }),
+    };
+});
+vi.mock('next/headers', async () => ({
+    cookies: (await import('./fixtures/cookieRequest')).sessionCookieStore,
+}));
+// @supabase/ssr is externalized, so its own import of supabase-js bypasses the mock above.
+vi.mock('@supabase/ssr', async () => ({
+    createServerClient: async (url: string, key: string) =>
+        (await import('@supabase/supabase-js')).createClient(url, key),
 }));
 
 describe('POST /api/admin/institutions/[id]/poc-handover', () => {
@@ -230,7 +240,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
             {
                 method: 'POST',
                 headers: new Headers({
-                    authorization: 'Bearer valid-admin-token',
+                    cookie: exampleCookieHeader,
                     'content-type': 'application/json',
                     origin: 'http://localhost:3000',
                 }),
@@ -284,7 +294,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
             'http://localhost:3000/api/admin/institutions/11111111-1111-4111-a111-111111111111/poc-handover',
             {
                 method: 'POST',
-                headers: new Headers({ authorization: 'Bearer valid-admin-token', 'content-type': 'application/json', origin: 'http://localhost:3000' }),
+                headers: new Headers({ cookie: exampleCookieHeader, 'content-type': 'application/json', origin: 'http://localhost:3000' }),
                 body: JSON.stringify({
                     newPocName: 'Dr. Alistair Finch',
                     newPocEmail: 'alistair.finch@oxford.edu',
@@ -334,7 +344,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
             {
                 method: 'POST',
                 headers: new Headers({
-                    authorization: 'Bearer valid-admin-token',
+                    cookie: exampleCookieHeader,
                     'content-type': 'application/json',
                     origin: 'http://localhost:3000',
                 }),

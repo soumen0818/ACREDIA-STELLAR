@@ -116,7 +116,7 @@ Self-service, students only:
 Student clicks "Delete my account" (Settings)
   │
   ▼
-POST /api/account/erase   (bearer token required)
+POST /api/account/erase   (session cookie required)
   │
   ├─► Refuse with 403 self_deletion_not_available if the account has any
   │   institution tie (profile role institution/admin, trusted admin email,

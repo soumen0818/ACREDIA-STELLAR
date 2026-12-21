@@ -1,4 +1,4 @@
-import { safeGetSession, supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 export type QueryParamValue = string | number | boolean | null | undefined;
 export type QueryParams = Record<string, QueryParamValue> | URLSearchParams;
@@ -71,9 +71,8 @@ function isDirectBodyInit(value: unknown): value is BodyInit {
     return false;
 }
 
-function buildRequestInit(method: string, token: string, body?: ApiBody): RequestInit {
+function buildRequestInit(method: string, body?: ApiBody): RequestInit {
     const headers = new Headers();
-    headers.set('Authorization', `Bearer ${token}`);
 
     const resolvedBody = typeof body === 'function' ? (body as () => BodyInit)() : body;
     let fetchBody: BodyInit | undefined;
@@ -90,6 +89,8 @@ function buildRequestInit(method: string, token: string, body?: ApiBody): Reques
     return {
         method,
         headers,
+        // The Supabase session cookie carries auth; routes verify it server-side.
+        credentials: 'same-origin',
         ...(fetchBody !== undefined ? { body: fetchBody } : {}),
     };
 }
@@ -107,37 +108,18 @@ async function readErrorPayload(response: Response): Promise<{
     }
 }
 
-async function getAccessToken(): Promise<string> {
-    let sessionResult;
-    try {
-        sessionResult = await safeGetSession();
-    } catch (error) {
-        throw new ApiAuthError('Failed to verify your session.', { cause: error });
-    }
-
-    if (sessionResult.error || !sessionResult.data.session?.access_token) {
-        throw new ApiAuthError('Your session expired. Please sign in again.', {
-            cause: sessionResult.error ?? undefined,
-        });
-    }
-
-    return sessionResult.data.session.access_token;
-}
-
 async function fetchWithAuthRetry(
     url: string,
     method: string,
     body?: ApiBody,
 ): Promise<Response> {
-    const token = await getAccessToken();
-
-    let response = await fetch(url, buildRequestInit(method, token, body));
+    let response = await fetch(url, buildRequestInit(method, body));
 
     if (response.status === 401) {
+        // Refreshing rotates the session cookie, so the retry carries a valid one.
         const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
-        const refreshedToken = refreshed?.session?.access_token;
 
-        if (refreshError || !refreshedToken) {
+        if (refreshError || !refreshed?.session) {
             const payload = await readErrorPayload(response);
             throw new ApiAuthError(
                 payload?.error || 'Your session expired. Please sign in again.',
@@ -149,7 +131,7 @@ async function fetchWithAuthRetry(
             );
         }
 
-        response = await fetch(url, buildRequestInit(method, refreshedToken, body));
+        response = await fetch(url, buildRequestInit(method, body));
     }
 
     return response;

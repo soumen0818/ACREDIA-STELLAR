@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkSameOrigin } from '../src/lib/sameOrigin';
+import { cookieRequest as makeRequest } from './fixtures/cookieRequest';
 
 type SupabaseMockState = {
     userId: string;
@@ -21,14 +21,12 @@ const getUserMock = vi.fn(async () => ({
     error: null,
 }));
 
-vi.mock('@supabase/supabase-js', () => ({
+vi.mock('@supabase/supabase-js', async () => {
+    const { cookieSessionAuth } = await import('./fixtures/cookieRequest');
+    return {
     createClient: vi.fn((_url: string, key: string) => {
         if (key === 'anon-key') {
-            return {
-                auth: {
-                    getUser: getUserMock,
-                },
-            };
+            return { auth: cookieSessionAuth(getUserMock) };
         }
 
         return {
@@ -71,21 +69,16 @@ vi.mock('@supabase/supabase-js', () => ({
             }),
         };
     }),
+    };
+});
+vi.mock('next/headers', async () => ({
+    cookies: (await import('./fixtures/cookieRequest')).sessionCookieStore,
 }));
-
-function makeRequest(
-    method: string,
-    headers: Record<string, string> = {},
-    url = 'https://acredia.test/api/protected',
-): NextRequest {
-    return new NextRequest(url, {
-        method,
-        headers: new Headers({
-            authorization: 'Bearer valid-token',
-            ...headers,
-        }),
-    });
-}
+// @supabase/ssr is externalized, so its own import of supabase-js bypasses the mock above.
+vi.mock('@supabase/ssr', async () => ({
+    createServerClient: async (url: string, key: string) =>
+        (await import('@supabase/supabase-js')).createClient(url, key),
+}));
 
 describe('checkSameOrigin', () => {
     const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;

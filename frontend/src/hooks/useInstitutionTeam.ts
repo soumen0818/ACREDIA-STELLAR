@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { safeGetSession } from '@/lib/supabase';
 import { captureException } from '@/lib/debug';
 import type { ContinuityAssessment } from '@/lib/institutionContinuity';
 import type { InstitutionMemberView } from '@/lib/institutionMembers';
@@ -25,23 +24,14 @@ export class TeamApiError extends Error {
     }
 }
 
-/** Calls a team-management route with the caller's session attached. */
+/** Calls a team-management route; the Supabase session cookie carries auth. */
 export async function teamFetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const {
-        data: { session },
-    } = await safeGetSession();
-
-    if (!session?.access_token) {
-        throw new TeamApiError('Your session expired. Please sign in again.', null, 401);
-    }
-
     const headers = new Headers(options?.headers);
-    headers.set('Authorization', `Bearer ${session.access_token}`);
     if (options?.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
     }
 
-    const response = await fetch(path, { ...options, headers });
+    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
     const payload = await response.json().catch(() => null);
 
     if (!response.ok || !payload?.success) {

@@ -2,13 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockSafeGetSession, mockRefreshSession } = vi.hoisted(() => ({
-    mockSafeGetSession: vi.fn(),
+const { mockRefreshSession } = vi.hoisted(() => ({
     mockRefreshSession: vi.fn(),
 }));
 
 vi.mock('../src/lib/supabase', () => ({
-    safeGetSession: mockSafeGetSession,
     supabase: {
         auth: {
             refreshSession: mockRefreshSession,
@@ -31,20 +29,14 @@ describe('apiClient', () => {
     beforeEach(() => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
-        mockSafeGetSession.mockReset();
         mockRefreshSession.mockReset();
-
-        mockSafeGetSession.mockResolvedValue({
-            data: { session: { access_token: 'token-1' } },
-            error: null,
-        });
     });
 
     afterEach(() => {
         vi.unstubAllGlobals();
     });
 
-    it('sends bearer auth, serializes query params and bodies, and handles 204 responses', async () => {
+    it('sends the session cookie instead of a bearer header, serializes query params and bodies, and handles 204 responses', async () => {
         fetchMock
             .mockResolvedValueOnce(jsonResponse({ success: true, items: ['a'] }))
             .mockResolvedValueOnce(jsonResponse({ success: true, id: '1' }))
@@ -62,11 +54,9 @@ describe('apiClient', () => {
         expect(fetchMock).toHaveBeenNthCalledWith(
             1,
             '/api/items?page=2&search=test',
-            expect.objectContaining({ method: 'GET' }),
+            expect.objectContaining({ method: 'GET', credentials: 'same-origin' }),
         );
-        expect((fetchMock.mock.calls[0][1]?.headers as Headers).get('Authorization')).toBe(
-            'Bearer token-1',
-        );
+        expect((fetchMock.mock.calls[0][1]?.headers as Headers).get('Authorization')).toBeNull();
 
         const postRes = await api.post<{ success: true; id: string }>('/api/items', {
             name: 'New item',
@@ -98,7 +88,7 @@ describe('apiClient', () => {
         await api.post('/api/institution/documents', form);
 
         const headers = fetchMock.mock.calls[0][1]?.headers as Headers;
-        expect(headers.get('Authorization')).toBe('Bearer token-1');
+        expect(headers.get('Authorization')).toBeNull();
         expect(headers.get('Content-Type')).toBeNull();
     });
 
@@ -157,9 +147,9 @@ describe('apiClient', () => {
         expect(result.ok).toBe(true);
         expect(mockRefreshSession).toHaveBeenCalledTimes(1);
         expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect((fetchMock.mock.calls[1][1]?.headers as Headers).get('Authorization')).toBe(
-            'Bearer token-2',
-        );
+        // The refreshed session lives in the cookie; the retry still carries no bearer header.
+        expect(fetchMock.mock.calls[1][1]).toMatchObject({ credentials: 'same-origin' });
+        expect((fetchMock.mock.calls[1][1]?.headers as Headers).get('Authorization')).toBeNull();
     });
 
     it('throws ApiAuthError if 401 persists after one retry or refresh fails', async () => {
@@ -196,16 +186,6 @@ describe('apiClient', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
-    it('throws ApiAuthError without calling fetch when there is no session', async () => {
-        mockSafeGetSession.mockResolvedValueOnce({
-            data: { session: null },
-            error: null,
-        });
-
-        await expect(api.get('/api/institution/analytics')).rejects.toBeInstanceOf(ApiAuthError);
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
     it('propagates network errors without wrapping them as ApiAuthError', async () => {
         const networkError = new TypeError('Failed to fetch');
         fetchMock.mockRejectedValueOnce(networkError);
@@ -236,6 +216,20 @@ describe('apiClient', () => {
             expect(source, `${relPath} should import from apiClient`).toMatch(
                 /client\/apiClient/,
             );
+        }
+    });
+
+    it('keeps the remaining browser fetch helpers on the session cookie', () => {
+        for (const relPath of [
+            'src/lib/adminApi.ts',
+            'src/components/institution/StudentRoster.tsx',
+            'src/hooks/useInstitutionTeam.ts',
+        ]) {
+            const source = readFileSync(join(process.cwd(), relPath), 'utf8');
+            expect(source, `${relPath} still contains a hand-built Authorization header`).not.toMatch(
+                /['"]Authorization['"]|\bAuthorization\s*:|Bearer\s+\$\{/,
+            );
+            expect(source, `${relPath} should send the session cookie`).toMatch(/credentials: 'same-origin'/);
         }
     });
 });
