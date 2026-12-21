@@ -4,6 +4,7 @@ Protected branches should require these checks to pass before merging:
 - Frontend Lint, Tests & Coverage
 - Frontend Build
 - Soroban Contract Checks
+- Soroban Dependency Audit
 
 ## CI Supply Chain & Action Pinning Policy
 

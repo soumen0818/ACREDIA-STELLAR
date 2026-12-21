@@ -255,6 +255,29 @@ jobs:
       - name: Check Formatting
         run: cargo fmt -- --check
 
+      - name: Compile to optimized WASM
+        run: cargo build --target wasm32v1-none --release
+
+      - name: Run Contract Tests
+        run: cargo test --lib
+
+      - name: Run Clippy Linter
+        run: cargo clippy --target wasm32v1-none
+
+  # Separate from smart-contracts so a new advisory fails this job only and
+  # the WASM build and contract tests still run (#379).
+  contract-audit:
+    name: Soroban Dependency Audit
+    needs: secret-scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./contracts
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Install cargo-audit and cargo-deny
         uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
@@ -265,12 +288,3 @@ jobs:
 
       - name: Supply Chain & Policy Checks (cargo-deny)
         run: cargo deny check
-
-      - name: Compile to optimized WASM
-        run: cargo build --target wasm32v1-none --release
-
-      - name: Run Contract Tests
-        run: cargo test --lib
-
-      - name: Run Clippy Linter
-        run: cargo clippy --target wasm32v1-none

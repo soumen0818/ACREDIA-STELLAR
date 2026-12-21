@@ -243,8 +243,27 @@ operations meant to be constant-time; the fix is in `>= 0.7.6`. It is ignored in
 Remove the ignore once `soroban-sdk` depends on `crypto-bigint >= 0.7.6`; `cargo audit` will
 then no longer report it.
 
+**RUSTSEC-2026-0620 (2026-12-21, #379)**: `curve25519-dalek 4.1.3` has an AVX-512 backend bug
+on x86_64 that can produce wrong scalar multiplications; for ed25519 the worst case is a valid
+signature reported as invalid. The fix is `5.1.0`. It is ignored in `.cargo/audit.toml` and
+`deny.toml` because:
+
+- For 4.0.0 to 4.1.3 the bug needs a nightly compiler on a CPU with `avx512ifma` and
+  `avx512vl`. CI and local builds use stable, where the AVX-512 backend is not compiled.
+- It reaches this crate only through `soroban-env-host` and `ed25519-dalek`, both native-only
+  (tests and the local test environment). `cargo tree -i curve25519-dalek --target
+  wasm32v1-none -e normal` prints nothing, so the deployed WASM does not contain it.
+- It cannot be upgraded: `ed25519-dalek 2.x` requires `curve25519-dalek ^4`, and every
+  `soroban-env-host` release up to 30.0.1 depends on `ed25519-dalek 2`.
+
+Remove the ignore once `soroban-env-host` depends on `ed25519-dalek 3` (which takes
+`curve25519-dalek >= 5.1.0`).
+
+Also on 2026-12-21 (#379): `serde_json` moved from 1.0.150 to 1.0.157 in `Cargo.lock` for
+RUSTSEC-2026-0649, -0650 and -0659. It is a build dependency of the SDK macros only.
+
 **Automated CI Gate (#299)**:
-Supply-chain security and dependency hygiene are now enforced automatically in `.github/workflows/ci.yml` under the `smart-contracts` job:
+Supply-chain security and dependency hygiene are now enforced automatically in `.github/workflows/ci.yml` under the `contract-audit` job, which runs beside `smart-contracts` (format, WASM build, tests, clippy) so that a new advisory cannot hide a broken contract (#379):
 - **`cargo audit`**: Installed via `taiki-e/install-action` (pinned to a commit SHA, v2.87.29) and runs on every push and pull request touching `main`/`master`. Fails CI immediately if any vulnerability advisory is detected in `contracts/Cargo.lock`. Configured in `contracts/.cargo/audit.toml` with the informational unmaintained advisory for `paste 1.0.15` documented and ignored.
 - **`cargo deny`**: Runs `cargo deny check` against `contracts/deny.toml` to enforce repository license compliance, disallow banned/wildcard dependencies, monitor security advisories, and verify crate sources strictly originate from `crates.io`.
 - **Dependabot**: `.github/dependabot.yml` includes the `cargo` ecosystem for `/contracts` to open automated weekly PRs for dependency updates.
