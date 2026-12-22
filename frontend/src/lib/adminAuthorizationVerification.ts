@@ -5,8 +5,6 @@ import {
     StrKey,
     TransactionBuilder,
     TimeoutInfinite,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    nativeToScVal,
     rpc,
     scValToNative,
     xdr,
