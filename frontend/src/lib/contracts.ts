@@ -192,9 +192,6 @@ export async function invokeContractMethod(
         );
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const resultValue = getSorobanTransactionResult(simResult);
-
     // Wait for on-chain confirmation
     onProgress?.('confirming', sendResponse.hash);
     debugLog(`⏳ Waiting for confirmation (hash: ${sendResponse.hash})...`);

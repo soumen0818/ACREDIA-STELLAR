@@ -62,8 +62,7 @@ export default function CredentialDiagnostic({ studentWallet }: { studentWallet?
             }
 
             // 3. Check table structure
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { data: tableInfo, error: tableError } = await supabase
+            const { data: tableInfo } = await supabase
                 .from('credentials')
                 .select('*')
                 .limit(1);
