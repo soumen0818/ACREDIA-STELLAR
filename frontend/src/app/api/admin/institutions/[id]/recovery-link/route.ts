@@ -1,3 +1,4 @@
+import { buildConfirmationLink } from '@/lib/authFlow';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
@@ -119,8 +120,8 @@ export async function POST(
         // a recovery link lands on the ordinary reset flow.
         const redirectTo =
             linkType === 'invite'
-                ? `${origin}/auth/accept-invite?next=/dashboard`
-                : `${origin}/auth/reset-password?next=/dashboard`;
+                ? `${origin}/auth/confirm?next=/auth/accept-invite`
+                : `${origin}/auth/confirm?next=/auth/reset-password`;
 
         // 3. Generate single-use link via Supabase Auth Admin API
         const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
@@ -131,7 +132,8 @@ export async function POST(
             },
         });
 
-        if (linkError || !linkData?.properties?.action_link) {
+        const actionLink = buildConfirmationLink(redirectTo, linkType, linkData?.properties?.hashed_token);
+        if (linkError || !actionLink) {
             structuredLog('ERROR', 'Supabase link generation failed', requestId, {
                 error: linkError,
                 email: institution.email,
@@ -147,8 +149,6 @@ export async function POST(
                 { status: 500 },
             );
         }
-
-        const actionLink = linkData.properties.action_link;
 
         // 4. Advance the invite window. Supabase already invalidated the prior
         //    token when it generated this one, so the stored expiry must follow

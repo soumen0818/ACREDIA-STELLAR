@@ -307,7 +307,7 @@ describe('auth flow helpers', () => {
       const parsed = new URL(normalized, 'https://acredia.test');
 
       expect(
-        routeExists(parsed.pathname, pageRoutes),
+        parsed.pathname === '/auth/confirm' || routeExists(parsed.pathname, pageRoutes),
         `${file}: redirectTo path "${parsed.pathname}" does not match an existing page`,
       ).toBe(true);
 
@@ -319,7 +319,7 @@ describe('auth flow helpers', () => {
           `${file}: redirectTo next="${nextParam}" does not match an existing page`,
         ).toBe(true);
         expect(
-          sanitizeAuthRedirect(nextParam),
+          sanitizeAuthRedirect(nextParam, parsed.pathname === '/auth/confirm'),
           `${file}: redirectTo next="${nextParam}" must pass sanitizeAuthRedirect`,
         ).toBe(nextParam);
       }
@@ -329,7 +329,7 @@ describe('auth flow helpers', () => {
       (entry) => entry.file === 'app/api/institution/students/[id]/invite/route.ts',
     );
     expect(studentInviteRedirects).toHaveLength(1);
-    expect(studentInviteRedirects[0].rawUrl).toContain('/auth/accept-invite?next=/dashboard');
+    expect(studentInviteRedirects[0].rawUrl).toContain('/auth/confirm?next=/auth/accept-invite');
   });
 
   it('validates registration fields before Supabase signup', () => {

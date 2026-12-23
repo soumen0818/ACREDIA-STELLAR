@@ -42,11 +42,10 @@ let emailLinkSession: ReturnType<typeof supabase.auth.setSession> | undefined;
 function acceptEmailLinkSession() {
     if (typeof window === 'undefined') return;
     const { pathname, hash, search } = window.location;
-    if (!['/auth/accept-invite', '/auth/reset-password', '/auth/login'].includes(pathname)) return;
+    if (pathname !== '/auth/login') return;
     if (emailLinkSession) return emailLinkSession;
 
-    // Admin-issued links and pre-migration recovery links can carry implicit
-    // tokens. New browser-initiated recovery links use the SDK's PKCE flow.
+    // Login verification still supports implicit links.
     const params = new URLSearchParams(hash.slice(1));
     const access_token = params.get('access_token');
     const refresh_token = params.get('refresh_token');

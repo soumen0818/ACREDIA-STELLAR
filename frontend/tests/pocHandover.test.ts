@@ -102,7 +102,7 @@ vi.mock('@supabase/supabase-js', async () => {
                     generateLink: vi.fn(async ({ type, email: _email }: { type: string; email: string }) => ({
                         data: {
                             properties: {
-                                action_link: `https://example.supabase.co/auth/v1/verify?token=mock-${type}-token&type=${type}&redirect_to=http://localhost:3000/auth/reset-password`,
+                                hashed_token: `mock-${type}-token`,
                             },
                         },
                         error: null,

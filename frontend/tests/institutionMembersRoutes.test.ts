@@ -121,7 +121,7 @@ describe('POST /api/institution/members', () => {
         expect(response.status).toBe(201);
         expect(JSON.stringify(body)).not.toMatch(/https?:\/\//);
         expect(db.inviteUserByEmail).toHaveBeenCalledWith('new@uni.test', {
-            redirectTo: 'https://acredia.test/auth/accept-invite?next=/dashboard',
+            redirectTo: 'https://acredia.test/auth/confirm?next=/auth/accept-invite',
             data: { name: 'Nia New', role: 'institution' },
         });
         expect(tables.admin_audit_logs).toEqual([

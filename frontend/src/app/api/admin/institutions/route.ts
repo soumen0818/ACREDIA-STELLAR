@@ -1,3 +1,4 @@
+import { buildConfirmationLink } from '@/lib/authFlow';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
@@ -462,7 +463,7 @@ export async function POST(request: NextRequest) {
         //    must never be unable to onboard because of a mail problem, so the
         //    link is returned for copying too.
         const origin = request.nextUrl.origin || 'http://localhost:3000';
-        const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
+        const redirectTo = `${origin}/auth/confirm?next=/auth/accept-invite`;
 
         const { data: linkData, error: linkGenerationError } =
             await supabase.auth.admin.generateLink({
@@ -471,7 +472,7 @@ export async function POST(request: NextRequest) {
                 options: { redirectTo },
             });
 
-        const inviteLink = linkData?.properties?.action_link ?? null;
+        const inviteLink = buildConfirmationLink(redirectTo, 'invite', linkData?.properties?.hashed_token);
 
         if (linkGenerationError) {
             structuredLog('WARN', 'Invite link generation failed after provisioning', requestId, {

@@ -130,3 +130,16 @@ describe('cookie authentication for route handlers', () => {
         expect(fetchAuth).not.toHaveBeenCalled();
     });
 });
+
+it('writes a readable session cookie when the email callback verifies an OTP', async () => {
+    const { GET } = await import('../src/app/auth/confirm/route');
+    const session = authSession();
+    fetchAuth.mockResolvedValueOnce(Response.json(session));
+    const response = await GET(new Request(
+        'https://acredia.test/auth/confirm?type=invite&token_hash=fixture&next=/auth/accept-invite',
+    ));
+    expect(response.headers.get('location')).toBe('https://acredia.test/auth/accept-invite');
+    expect(store.get(sessionCookieName)?.value).toBeTruthy();
+    fetchAuth.mockResolvedValueOnce(Response.json(sessionUser));
+    await expect(getServerSession()).resolves.toEqual({ user: sessionUser, accessToken: session.access_token });
+});
