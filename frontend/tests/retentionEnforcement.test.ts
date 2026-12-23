@@ -34,7 +34,7 @@ describe('retention enforcement migration', () => {
     });
 
     it('schedules itself, guarded so a missing extension cannot fail the migration', () => {
-        expect(retention).toContain("cron.schedule(\n            'acredia-retention-purge'");
+        expect(retention).toMatch(/cron\.schedule\(\s*'acredia-retention-purge'/);
         expect(retention).toContain("SELECT 1 FROM pg_extension WHERE extname = 'pg_cron'");
         // Re-runnable: an existing job is removed first.
         expect(retention).toContain("PERFORM cron.unschedule('acredia-retention-purge')");
