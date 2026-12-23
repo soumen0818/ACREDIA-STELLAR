@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     createRoleSession,
     INITIAL_SESSION_STATE,
-    routeGate,
     type SessionState,
 } from '../src/lib/authSession';
 import type { RoleState } from '../src/types';
@@ -135,33 +134,5 @@ describe('createRoleSession', () => {
         await h.session.update(user('u2'));
         await flush();
         expect(h.history.length).toBe(applied);
-    });
-});
-
-describe('routeGate', () => {
-    const student = { user: user('s'), loading: false, userRole: 'student' as RoleState };
-
-    it('treats a known user with an unknown-yet role as loading, never as allowed', () => {
-        expect(routeGate({ ...student, userRole: 'loading' }, ['admin'])).toBe('loading');
-        expect(routeGate({ ...student, userRole: 'loading' })).toBe('loading');
-    });
-
-    it('loads while the session itself is loading', () => {
-        expect(routeGate({ ...student, loading: true }, ['admin'])).toBe('loading');
-    });
-
-    it('sends a signed-out visitor to sign in', () => {
-        expect(routeGate({ user: null, loading: false, userRole: 'unknown' }, ['admin'])).toBe('sign-in');
-    });
-
-    it('refuses a role outside the allowed list, including unknown and unprovisioned', () => {
-        expect(routeGate(student, ['admin'])).toBe('not-allowed');
-        expect(routeGate({ ...student, userRole: 'unknown' }, ['admin'])).toBe('not-allowed');
-        expect(routeGate({ ...student, userRole: 'unprovisioned' }, ['institution'])).toBe('not-allowed');
-    });
-
-    it('renders an allowed role, and any role when none is required', () => {
-        expect(routeGate({ ...student, userRole: 'admin' }, ['admin'])).toBe('render');
-        expect(routeGate(student)).toBe('render');
     });
 });

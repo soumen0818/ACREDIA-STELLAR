@@ -19,12 +19,8 @@ describe('Route Loading and Error Boundaries', () => {
     // behind a fallback until a script swaps it in (review §4.3).
     const expectedDataFetchingRoutes = [
         'credentials/[token]',
-        'admin/institutions',
-        'admin/institutions/[id]',
-        'admin/authorize',
-        'admin/settings',
-        'dashboard/credentials',
-        'dashboard/settings',
+        'admin',
+        'dashboard',
         'docs/api',
         'verify',
     ];
@@ -58,6 +54,11 @@ describe('Route Loading and Error Boundaries', () => {
                 `Missing loading.tsx for route: ${route}`,
             ).toBe(true);
         }
+    });
+
+    it.each(['dashboard', 'admin'])('uses one console skeleton boundary for %s', (section) => {
+        const files = readdirSync(segmentDir(section), { recursive: true, encoding: 'utf8' });
+        expect(files.filter((file) => file.endsWith('loading.tsx'))).toEqual(['loading.tsx']);
     });
 
     it('keeps static marketing pages free of loading boundaries', () => {

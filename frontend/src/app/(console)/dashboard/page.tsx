@@ -8,7 +8,7 @@ import { InstitutionOverview } from '@/components/console/overview/InstitutionOv
 import { PendingRoleOverview } from '@/components/console/overview/PendingRoleOverview';
 import { StudentOverview } from '@/components/console/overview/StudentOverview';
 
-import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 /**
  * The institution console used to be a single page with a four-tab strip and
@@ -27,7 +27,7 @@ const LEGACY_TAB_ROUTES: Record<string, string> = {
     wallet: '/dashboard/wallet',
 };
 
-function DashboardOverview() {
+export default function DashboardPage() {
     const { user, userRole } = useAuth();
     const router = useRouter();
     // Suppress the overview for the render in which a redirect is queued, so
@@ -84,13 +84,5 @@ function DashboardOverview() {
                 <PendingRoleOverview />
             )}
         </ConsolePage>
-    );
-}
-
-export default function DashboardPage() {
-    return (
-        <ProtectedRoute>
-            <DashboardOverview />
-        </ProtectedRoute>
     );
 }

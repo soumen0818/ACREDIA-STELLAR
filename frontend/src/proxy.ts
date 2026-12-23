@@ -1,11 +1,21 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { buildCspString } from './lib/securityHeaders';
+import { resolveUserRole } from './lib/roleResolver';
 import { buildAuthRedirect } from './lib/authFlow';
 import type { CookieMethodsServer, SetAllCookies } from '@supabase/ssr';
 import { captureException } from './lib/debug';
 import { runtimeConfig } from './lib/runtimeConfig';
 import { hasSupabaseAuthCookie } from './lib/supabaseAuthCookies';
+
+function consoleRedirect(pathname: string, role: string): string | null {
+    const [, section, page] = pathname.split('/');
+    if (section === 'admin') return role === 'admin' ? null : '/dashboard';
+    if (!page) return role === 'admin' ? '/admin' : null;
+    if (page === 'settings') return null;
+    const requiredRole = ['credentials', 'wallet'].includes(page) ? 'student' : 'institution';
+    return role === requiredRole ? null : '/dashboard';
+}
 
 function needsApiRefresh(pathname: string): boolean {
     return (
@@ -45,7 +55,8 @@ export async function proxy(request: NextRequest) {
     const { url, anonKey } = runtimeConfig.supabase;
     const { pathname, search } = request.nextUrl;
     const isConsole = /^\/(dashboard|admin)(\/|$)/.test(pathname);
-    let redirectToLogin = isConsole;
+    let destination = isConsole ? buildAuthRedirect(pathname, search) : null;
+    requestHeaders.delete('x-console-role');
     if (isConsole || (needsApiRefresh(pathname) && anonKey && hasSupabaseAuthCookie(request.cookies.getAll(), url))) {
         try {
             const { createServerSupabaseClient, getServerSession } = await import('./lib/supabaseServer');
@@ -62,7 +73,13 @@ export async function proxy(request: NextRequest) {
             };
             if (isConsole) {
                 const session = await getServerSession({ cookies: request.cookies, adapter });
-                redirectToLogin = !session?.user;
+                if (session?.user) {
+                    const role = session.role ?? await resolveUserRole(
+                        await createServerSupabaseClient(adapter), session.user,
+                    );
+                    requestHeaders.set('x-console-role', role);
+                    destination = consoleRedirect(pathname, role);
+                }
             } else {
                 const supabase = await createServerSupabaseClient(adapter);
                 await supabase.auth.getSession();
@@ -73,10 +90,10 @@ export async function proxy(request: NextRequest) {
         }
     }
 
-    const response = redirectToLogin
-        ? NextResponse.redirect(new URL(buildAuthRedirect(pathname, search), request.url))
+    const response = destination
+        ? NextResponse.redirect(new URL(destination, request.url))
         : NextResponse.next({ request: { headers: requestHeaders } });
-    if (redirectToLogin) response.headers.set('Cache-Control', 'private, no-store');
+    if (destination) response.headers.set('Cache-Control', 'private, no-store');
 
     // Also attach to response headers
     response.headers.set('x-request-id', requestId);

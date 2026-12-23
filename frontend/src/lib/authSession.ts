@@ -1,5 +1,5 @@
 import type { User } from '@supabase/supabase-js';
-import type { AppRole, RoleState } from '@/types';
+import type { RoleState } from '@/types';
 
 /**
  * The session state `AuthProvider` exposes, and how it moves (issue #342).
@@ -38,10 +38,10 @@ export interface RoleSession {
 export function createRoleSession(
     resolveRole: (user: User) => Promise<RoleState>,
     apply: (patch: Partial<SessionState>) => void,
+    initialUserId?: string,
 ): RoleSession {
     let sequence = 0;
-    // `undefined` until the first report, so the first user always counts as a change.
-    let currentUserId: string | null | undefined;
+    let currentUserId: string | null | undefined = initialUserId;
     let stopped = false;
 
     const clear = () => {
@@ -80,19 +80,4 @@ export function createRoleSession(
             stopped = true;
         },
     };
-}
-
-export type RouteGate = 'loading' | 'sign-in' | 'not-allowed' | 'render';
-
-/**
- * What `ProtectedRoute` does for a session. A known user whose role is still
- * being looked up is loading, never "render": a role-gated page must not
- * mount before it is known to be allowed (issue #342).
- */
-export function routeGate(state: SessionState, allowedRoles?: AppRole[]): RouteGate {
-    if (state.loading) return 'loading';
-    if (!state.user) return 'sign-in';
-    if (state.userRole === 'loading') return 'loading';
-    if (allowedRoles && !allowedRoles.includes(state.userRole as AppRole)) return 'not-allowed';
-    return 'render';
 }

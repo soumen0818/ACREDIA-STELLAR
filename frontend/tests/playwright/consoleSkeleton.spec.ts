@@ -68,3 +68,37 @@ for (const viewport of [
         await page.screenshot({ ...screenshotOptions, path: testInfo.outputPath('loaded.png') });
     });
 }
+
+test('dashboard shows at most one loading state before the overview', async ({ page }) => {
+    await seedE2eState(page, createE2eState({ roleResolutionDelayMs: 3000 }));
+    await installE2eRoutes(page);
+    await page.addInitScript(() => {
+        let wasLoading = false;
+        let count = 0;
+        const observe = () => {
+            const loading = Array.from(document.querySelectorAll('[role="status"]'))
+                .find(node => node.textContent === 'Loading console' && node.getClientRects().length);
+            // A continuous skeleton across hydration is one visible loading period.
+            if (loading && !wasLoading) count++;
+            wasLoading = Boolean(loading);
+            document.documentElement.dataset.loadingStates = String(count);
+            requestAnimationFrame(observe);
+        };
+        requestAnimationFrame(observe);
+    });
+    const profile = Promise.withResolvers<void>();
+    await page.route('**/rest/v1/institutions?*', async route => {
+        await profile.promise;
+        await route.fallback();
+    });
+    try {
+        await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByText('Loading console', { exact: true })).toHaveCount(1);
+        await expect(page.locator('html')).toHaveAttribute('data-loading-states', '1');
+    } finally {
+        profile.resolve();
+    }
+    await expect(page.getByRole('heading', { name: 'Account information' })).toBeVisible();
+    await expect(page.getByText('Loading console', { exact: true })).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-loading-states', '1');
+});

@@ -83,13 +83,15 @@ describe('proxy session refresh', () => {
     it('forwards the refreshed cookies to rendering and the browser while keeping the CSP and request ID', async () => {
         const session = authSession();
         const fetchAuth = vi.fn().mockResolvedValueOnce(Response.json(session))
-            .mockResolvedValueOnce(Response.json(session.user));
+            .mockResolvedValueOnce(Response.json(session.user))
+            .mockResolvedValueOnce(Response.json({ role: 'student' }));
         vi.stubGlobal('fetch', fetchAuth);
 
         const response = await proxy(request('/dashboard/credentials'));
         const refreshedValue = sessionCookieValue(session);
 
-        expect(fetchAuth).toHaveBeenCalledTimes(2);
+        expect(fetchAuth).toHaveBeenCalledTimes(3);
+        expect(forwarded(response, 'x-console-role')).toBe('student');
         expect(response.cookies.get(sessionCookieName)).toMatchObject({ value: refreshedValue, sameSite: 'lax' });
         expect(forwarded(response, 'cookie')).toContain(`${sessionCookieName}=${refreshedValue}`);
         expect(forwarded(response, 'cookie')).toContain('theme=light');
@@ -167,4 +169,34 @@ describe('console access', () => {
             expect(response.headers.get('location')).toBeNull();
         },
     );
+});
+
+describe('server console roles', () => {
+    it.each([
+        ['student', '/dashboard/issue', '/dashboard'],
+        ['institution', '/dashboard/wallet', '/dashboard'],
+        ['student', '/admin', '/dashboard'],
+        ['admin', '/dashboard', '/admin'],
+        ['institution', '/dashboard/team', null],
+        ['student', '/dashboard/settings', null],
+        ['admin', '/admin/institutions', null],
+    ])('checks the verified %s role for %s', async (role, path, destination) => {
+        const session = authSession();
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce(Response.json(session.user))
+            .mockResolvedValueOnce(Response.json({ role })));
+        const request = new NextRequest(`https://acredia.test${path}`, {
+            headers: {
+                cookie: `${sessionCookieName}=${sessionCookieValue(session)}`,
+                'x-console-role': 'admin',
+            },
+        });
+        const response = await proxy(request);
+        if (destination) {
+            expect(response.headers.get('location')).toBe(`https://acredia.test${destination}`);
+        } else {
+            expect(response.headers.get('x-middleware-next')).toBe('1');
+            expect(forwarded(response, 'x-console-role')).toBe(role);
+        }
+    });
 });

@@ -65,16 +65,11 @@ for (const delay of [1_500, 0]) {
     });
 }
 
-test('while the role is being looked up, /admin shows the loading skeleton, not the console', async ({ page }) => {
-    await seedE2eState(page, createE2eState({ role: 'student', roleResolutionDelayMs: 3_000 }));
-    await installE2eRoutes(page);
-
-    await page.goto('/admin');
-
-    // Inside the lookup window: a skeleton, no console, still on /admin.
-    await expect(page.locator('.animate-pulse').first()).toBeVisible();
-    await expect(page.locator(ADMIN_NAV)).toHaveCount(0);
-    await expect(page).toHaveURL(/\/admin$/);
+test('a student cannot load the institution issue page', async ({ page }) => {
+    await seedE2eState(page, createE2eState({ role: 'student' }));
+    const response = await page.request.get('/dashboard/issue', { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(new URL(response.headers().location, response.url()).pathname).toBe('/dashboard');
 });
 
 test('an admin still reaches /admin after a slow role lookup', async ({ page }) => {
