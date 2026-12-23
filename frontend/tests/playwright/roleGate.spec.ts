@@ -10,8 +10,9 @@ import { createE2eState, installE2eRoutes, seedE2eState } from './e2e-support';
  * gone, so a MutationObserver is installed before navigation and records
  * every time admin navigation is attached, and every request is recorded.
  *
- * The role lookup is slowed down (`roleResolutionDelayMs`, E2E builds only)
- * so the window the bug lived in is wide enough to observe reliably.
+ * Since #365 the role is resolved server-side in the proxy before any console
+ * markup is sent, so there is no client-side lookup window left to widen; the
+ * observer still guards against a regression that reintroduces one.
  */
 
 const ADMIN_NAV = 'nav[aria-label="Admin navigation"], a[href="/admin/institutions"], a[href="/admin/authorize"]';
@@ -47,23 +48,21 @@ function recordAdminRequests(page: Page): string[] {
     return requests;
 }
 
-for (const delay of [1_500, 0]) {
-    test(`a student opening /admin never gets the admin console (role lookup ${delay} ms)`, async ({ page }) => {
-        await seedE2eState(page, createE2eState({ role: 'student', roleResolutionDelayMs: delay }));
-        await installE2eRoutes(page);
-        await watchForAdminNavigation(page);
-        const adminRequests = recordAdminRequests(page);
+test('a student opening /admin never gets the admin console', async ({ page }) => {
+    await seedE2eState(page, createE2eState({ role: 'student' }));
+    await installE2eRoutes(page);
+    await watchForAdminNavigation(page);
+    const adminRequests = recordAdminRequests(page);
 
-        await page.goto('/admin');
+    await page.goto('/admin');
 
-        // Sent on to their own console once the role is known.
-        await expect(page).toHaveURL(/\/dashboard$/);
-        await expect(page.getByRole('navigation', { name: 'Student navigation' })).toBeVisible();
+    // Sent on to their own console by the server-side role gate.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('navigation', { name: 'Student navigation' })).toBeVisible();
 
-        expect(await adminNavigationSeen(page), 'admin navigation was attached').toEqual([]);
-        expect(adminRequests, 'admin API requests were sent').toEqual([]);
-    });
-}
+    expect(await adminNavigationSeen(page), 'admin navigation was attached').toEqual([]);
+    expect(adminRequests, 'admin API requests were sent').toEqual([]);
+});
 
 test('a student cannot load the institution issue page', async ({ page }) => {
     await seedE2eState(page, createE2eState({ role: 'student' }));
@@ -72,10 +71,10 @@ test('a student cannot load the institution issue page', async ({ page }) => {
     expect(new URL(response.headers().location, response.url()).pathname).toBe('/dashboard');
 });
 
-test('an admin still reaches /admin after a slow role lookup', async ({ page }) => {
+test('an admin reaches /admin', async ({ page }) => {
     await seedE2eState(
         page,
-        createE2eState({ role: 'admin', roleResolutionDelayMs: 1_500, walletAddress: adminWallet, contractOwner: adminWallet }),
+        createE2eState({ role: 'admin', walletAddress: adminWallet, contractOwner: adminWallet }),
     );
     await installE2eRoutes(page);
     const adminRequests = recordAdminRequests(page);

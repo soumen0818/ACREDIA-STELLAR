@@ -8,7 +8,7 @@ for (const viewport of [
     test(`the ${viewport.name} loading frame aligns with the console`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await seedE2eState(page, createE2eState({ roleResolutionDelayMs: 4_000 }));
+        await seedE2eState(page, createE2eState());
         await installE2eRoutes(page, {
             team: [
                 ...soloTeam(),
@@ -70,7 +70,7 @@ for (const viewport of [
 }
 
 test('dashboard shows at most one loading state before the overview', async ({ page }) => {
-    await seedE2eState(page, createE2eState({ roleResolutionDelayMs: 3000 }));
+    await seedE2eState(page, createE2eState());
     await installE2eRoutes(page);
     await page.addInitScript(() => {
         let wasLoading = false;
