@@ -1,7 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { User } from '@supabase/supabase-js';
-import { getServerSession } from '@/lib/supabaseServer';
+import { readConsoleState } from '@/lib/consoleSession';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { StellarProvider } from '@/contexts/StellarContext';
@@ -17,15 +16,13 @@ import { StellarProvider } from '@/contexts/StellarContext';
  * an admin on to `/admin`.
  */
 export default async function ConsoleGroupLayout({ children }: { children: ReactNode }) {
-    const session = await getServerSession();
+    // Reuse the verified request that determined the redirect before rendering.
+    const session = readConsoleState(await headers());
     if (!session) redirect('/auth/login');
-    const role = (await headers()).get('x-console-role');
-    const userRole = role === 'admin' || role === 'institution' || role === 'student' || role === 'unprovisioned'
-        ? role : 'unknown';
 
     return (
         <StellarProvider>
-            <AuthProvider initialState={{ user: session.user as User, userRole, loading: false }}>
+            <AuthProvider initialState={session}>
                 {children}
             </AuthProvider>
         </StellarProvider>

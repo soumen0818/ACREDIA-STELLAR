@@ -3,6 +3,7 @@ import 'next/dist/server/node-environment';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CONSOLE_HEADER, readConsoleState } from '../src/lib/consoleSession';
 import { config, proxy } from '../src/proxy';
 import { authSession, invalidRefreshError, sessionCookieName, sessionCookieValue } from './fixtures/supabaseSession';
 
@@ -10,6 +11,10 @@ vi.mock('../src/lib/runtimeConfig', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../src/lib/runtimeConfig')>();
     return {
         ...actual,
+        serverRuntimeConfig: {
+            ...actual.serverRuntimeConfig,
+            admin: { emailAllowlist: ['issuer@acredia.test'] },
+        },
         runtimeConfig: {
             ...actual.runtimeConfig,
             supabase: { url: (await import('./fixtures/supabaseSession')).supabaseUrl, anonKey: 'test-anon-key' },
@@ -91,7 +96,7 @@ describe('proxy session refresh', () => {
         const refreshedValue = sessionCookieValue(session);
 
         expect(fetchAuth).toHaveBeenCalledTimes(3);
-        expect(forwarded(response, 'x-console-role')).toBe('student');
+        expect(readConsoleState({ get: name => forwarded(response, name) })?.userRole).toBe('student');
         expect(response.cookies.get(sessionCookieName)).toMatchObject({ value: refreshedValue, sameSite: 'lax' });
         expect(forwarded(response, 'cookie')).toContain(`${sessionCookieName}=${refreshedValue}`);
         expect(forwarded(response, 'cookie')).toContain('theme=light');
@@ -184,11 +189,13 @@ describe('server console roles', () => {
         const session = authSession();
         vi.stubGlobal('fetch', vi.fn()
             .mockResolvedValueOnce(Response.json(session.user))
-            .mockResolvedValueOnce(Response.json({ role })));
+            .mockResolvedValueOnce(Response.json({ role }))
+            .mockResolvedValueOnce(Response.json({ institution_id: 'inst', status: 'active', role: 'owner' }))
+            .mockResolvedValueOnce(Response.json({ id: 'inst', name: 'Academy', status: 'verified' })));
         const request = new NextRequest(`https://acredia.test${path}`, {
             headers: {
                 cookie: `${sessionCookieName}=${sessionCookieValue(session)}`,
-                'x-console-role': 'admin',
+                [CONSOLE_HEADER]: 'forged',
             },
         });
         const response = await proxy(request);
@@ -196,7 +203,7 @@ describe('server console roles', () => {
             expect(response.headers.get('location')).toBe(`https://acredia.test${destination}`);
         } else {
             expect(response.headers.get('x-middleware-next')).toBe('1');
-            expect(forwarded(response, 'x-console-role')).toBe(role);
+            expect(readConsoleState({ get: name => forwarded(response, name) })?.userRole).toBe(role);
         }
     });
 });

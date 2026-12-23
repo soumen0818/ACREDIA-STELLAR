@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { captureException, debugLog, debugWarn } from '@/lib/debug';
-import { supabase } from '@/lib/supabase';
+import { captureException, debugLog } from '@/lib/debug';
 import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { resolveInstitutionIdForUser } from '@/lib/institutionMembership';
+import { useAuth, useConsoleInstitution } from '@/contexts/AuthContext';
 
 export interface InstitutionProfile {
     /** Empty until the institution row has been loaded or created. */
@@ -31,84 +29,15 @@ export interface InstitutionProfile {
     unlinked: boolean;
 }
 
-/**
- * Loads the signed-in user's institution row and keeps the connected wallet
- * linked to it.
- *
- * Never creates the row: institutions are provisioned by an Acredia admin
- * (Issue #239), so a user with no institution is reported through `unlinked`
- * rather than silently given one.
- *
- * This used to live inline in `/dashboard`; every institution console route
- * needs it now that the tabs became real pages.
- */
+/** The server resolves membership. Wallet connection remains local to this browser. */
 export function useInstitutionProfile(): InstitutionProfile {
     const { user, userRole } = useAuth();
     const { address } = useStellarAccount();
-
-    const [institutionId, setInstitutionId] = useState('');
-    const [institutionWalletAddress, setInstitutionWalletAddress] = useState<string | null>(null);
-    const [institutionStatus, setInstitutionStatus] = useState<string>('pending');
-    const [loadingInstitution, setLoadingInstitution] = useState(true);
-    const [unlinked, setUnlinked] = useState(false);
+    const institution = useConsoleInstitution();
+    const institutionId = institution?.id ?? '';
+    const [institutionWalletAddress, setInstitutionWalletAddress] = useState(institution?.walletAddress ?? null);
     const [linkingInstitutionWallet, setLinkingInstitutionWallet] = useState(false);
     const walletLinkInFlight = useRef<string | null>(null);
-
-    useEffect(() => {
-        const fetchInstitutionId = async () => {
-            setUnlinked(false);
-
-            if (!user || userRole !== 'institution') {
-                setInstitutionId('');
-                setInstitutionWalletAddress(null);
-                setInstitutionStatus('pending');
-                // A still-resolving role is not a final answer — keep the
-                // loading state so callers do not flash an error card.
-                setLoadingInstitution(userRole === 'loading');
-                return;
-            }
-
-            try {
-                const institutionId = await resolveInstitutionIdForUser(supabase, user.id);
-
-                const { data, error } = institutionId
-                    ? await supabase
-                          .from('institutions')
-                          .select('id, wallet_address, status')
-                          .eq('id', institutionId)
-                          .maybeSingle()
-                    : { data: null, error: null };
-
-                if (error) {
-                    captureException(error, { context: 'fetchInstitutionId' });
-                    toast.error('Failed to load institution data');
-                    return;
-                }
-
-                if (data) {
-                    setInstitutionId(data.id);
-                    setInstitutionWalletAddress(data.wallet_address ?? null);
-                    setInstitutionStatus(data.status || 'pending');
-                    debugLog('Institution profile loaded for dashboard.');
-                    return;
-                }
-
-                // A missing institution is an error state, never a silent
-                // create (Issue #239). Accounts are provisioned by an admin, so
-                // an unlinked one means the provisioning is incomplete — not
-                // that we should invent a record named after an email.
-                debugWarn('No institution is linked to this account.');
-                setUnlinked(true);
-            } catch (error) {
-                captureException(error, { context: 'fetchInstitutionId_catch' });
-                toast.error('An unexpected error occurred');
-            } finally {
-                setLoadingInstitution(false);
-            }
-        };
-
-        fetchInstitutionId();
-    }, [user, userRole]);
 
     useEffect(() => {
         const linkConnectedWallet = async () => {
@@ -159,13 +88,13 @@ export function useInstitutionProfile(): InstitutionProfile {
 
     return {
         institutionId,
-        institutionName: user?.user_metadata?.name || 'Institution',
+        institutionName: institution?.name || 'Institution',
         institutionWallet: address || '',
-        status: institutionStatus,
+        status: institution?.status ?? 'pending',
         linkedWalletAddress: institutionWalletAddress,
         address,
-        loading: loadingInstitution,
+        loading: false,
         linkingWallet: linkingInstitutionWallet,
-        unlinked,
+        unlinked: userRole === 'institution' && !institutionId,
     };
 }
