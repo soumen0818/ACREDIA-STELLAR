@@ -46,6 +46,6 @@ describe('recharts loading boundary', () => {
             .map((file) => relative(SRC, file));
 
         expect(staticImporters).toEqual([]);
-        expect(dynamicImporters).toEqual(['components/institution/InstitutionAnalytics.tsx']);
+        expect(dynamicImporters).toEqual([join('components', 'institution', 'InstitutionAnalytics.tsx')]);
     });
 });
