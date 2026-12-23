@@ -1,3 +1,4 @@
+import { buildConfirmationLink } from '@/lib/authFlow';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
@@ -291,7 +292,7 @@ export async function POST(
 
         // 7. Generate direct recovery / access link for the new POC
         const origin = request.nextUrl.origin || 'http://localhost:3000';
-        const redirectTo = `${origin}/auth/reset-password?next=/dashboard`;
+        const redirectTo = `${origin}/auth/confirm?next=/auth/reset-password`;
 
         const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
             type: 'recovery',
@@ -301,7 +302,7 @@ export async function POST(
             },
         });
 
-        const actionLink = linkData?.properties?.action_link || null;
+        const actionLink = buildConfirmationLink(redirectTo, 'recovery', linkData?.properties?.hashed_token);
 
         if (linkError) {
             structuredLog('WARN', 'Could not generate recovery link for new POC', requestId, {

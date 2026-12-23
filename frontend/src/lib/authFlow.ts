@@ -134,7 +134,7 @@ function isAllowedAuthRedirectPath(pathname: string) {
     );
 }
 
-export function sanitizeAuthRedirect(next: string | null | undefined) {
+export function sanitizeAuthRedirect(next: string | null | undefined, allowPasswordSetup = false) {
     if (!next) {
         return DEFAULT_AUTH_REDIRECT;
     }
@@ -165,7 +165,8 @@ export function sanitizeAuthRedirect(next: string | null | undefined) {
 
     if (
         parsed.origin !== 'https://acredia.invalid' ||
-        !isAllowedAuthRedirectPath(parsed.pathname)
+        (!isAllowedAuthRedirectPath(parsed.pathname) &&
+            !(allowPasswordSetup && ['/auth/accept-invite', '/auth/reset-password'].includes(parsed.pathname)))
     ) {
         return DEFAULT_AUTH_REDIRECT;
     }
@@ -184,11 +185,24 @@ export function buildAuthCallbackUrl(path: string, next?: string | null) {
     }
 
     const url = new URL(path, window.location.origin);
-    const safeNext = sanitizeAuthRedirect(next);
+    const safeNext = sanitizeAuthRedirect(next, path === '/auth/confirm');
 
     if (safeNext !== DEFAULT_AUTH_REDIRECT) {
         url.searchParams.set('next', safeNext);
     }
 
+    return url.toString();
+}
+
+/** Admin generateLink returns an action_link that would consume the OTP before our callback. */
+export function buildConfirmationLink(
+    redirectTo: string,
+    type: 'invite' | 'recovery',
+    tokenHash?: string,
+) {
+    if (!tokenHash) return null;
+    const url = new URL(redirectTo);
+    url.searchParams.set('token_hash', tokenHash);
+    url.searchParams.set('type', type);
     return url.toString();
 }

@@ -18,7 +18,7 @@ const INST = 'aaaaaaaa-0000-4000-8000-000000000001';
 const OTHER_INST = 'bbbbbbbb-0000-4000-8000-000000000002';
 const OWNER = 'owner-user';
 const NOW = new Date('2026-10-17T12:00:00Z');
-const REDIRECT = 'https://acredia.test/auth/accept-invite?next=/dashboard';
+const REDIRECT = 'https://acredia.test/auth/confirm?next=/auth/accept-invite';
 
 function seed(): Tables {
     return {

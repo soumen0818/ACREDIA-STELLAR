@@ -15,7 +15,7 @@ import {
     getPasswordValidationError,
     sanitizeAuthRedirect,
 } from '@/lib/authFlow';
-import { safeGetSession, supabase, updatePassword } from '@/lib/supabase';
+import { safeGetSession, updatePassword } from '@/lib/supabase';
 
 function ResetPasswordForm() {
     const router = useRouter();
@@ -34,44 +34,18 @@ function ResetPasswordForm() {
 
     useEffect(() => {
         let mounted = true;
-        let sessionTimeout: ReturnType<typeof setTimeout> | undefined;
-
         const finishChecking = (ready: boolean) => {
-            if (!mounted) {
-                return;
-            }
-
+            if (!mounted) return;
             setHasRecoverySession(ready);
             setCheckingSession(false);
         };
 
-        const {
-            data: { subscription },
-        } = supabase.auth.onAuthStateChange((event, session) => {
-            if (event === 'PASSWORD_RECOVERY' || session?.user) {
-                finishChecking(true);
-            }
-        });
-
         safeGetSession()
-            .then(({ data: { session } }) => {
-                if (session?.user) {
-                    finishChecking(true);
-                    return;
-                }
-
-                sessionTimeout = setTimeout(() => finishChecking(false), 1500);
-            })
-            .catch(() => {
-                sessionTimeout = setTimeout(() => finishChecking(false), 1500);
-            });
+            .then(({ data }) => finishChecking(Boolean(data.session?.user)))
+            .catch(() => finishChecking(false));
 
         return () => {
             mounted = false;
-            subscription.unsubscribe();
-            if (sessionTimeout) {
-                clearTimeout(sessionTimeout);
-            }
         };
     }, []);
 

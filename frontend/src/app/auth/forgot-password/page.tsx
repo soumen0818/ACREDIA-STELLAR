@@ -39,7 +39,7 @@ function ForgotPasswordForm() {
         try {
             const { error } = await requestPasswordReset(
                 email,
-                buildAuthCallbackUrl('/auth/reset-password', nextRedirect),
+                buildAuthCallbackUrl('/auth/confirm', '/auth/reset-password'),
             );
 
             if (error) {

@@ -86,7 +86,7 @@ describe('POST /api/admin/institutions — provisioning record', () => {
             error: null,
         }));
         (db.client.auth.admin as unknown as Record<string, unknown>).generateLink = vi.fn(async () => ({
-            data: { properties: { action_link: 'https://link' } },
+            data: { properties: { hashed_token: 'fixture' } },
             error: null,
         }));
         mockGetServiceRoleClient.mockReturnValue(db.client);

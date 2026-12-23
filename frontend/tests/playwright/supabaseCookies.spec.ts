@@ -52,14 +52,14 @@ test('sign-in and reload use cookies, and sign-out clears cookies and legacy sto
     expect(await page.evaluate((key) => localStorage.getItem(key), projectCookie)).toBeNull();
 });
 
-test('an existing invite link establishes a cookie-backed session', async ({ page }) => {
-    const { access_token, refresh_token } = await mockSupabase(page);
-    const fragment = new URLSearchParams({ access_token, refresh_token, type: 'invite' });
-
-    await page.goto(`/auth/accept-invite?next=/dashboard#${fragment}`);
+test('invite setup starts from a signed-in cookie session', async ({ page }) => {
+    const session = await mockSupabase(page);
+    await page.goto('/auth/login');
+    await page.context().addCookies([{
+        name: projectCookie,
+        value: 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url'),
+        url: page.url().split('/auth/')[0] + '/',
+    }]);
+    await page.goto('/auth/accept-invite');
     await expect(page.locator('#password')).toBeVisible();
-    await expect(page).toHaveURL(/\/auth\/accept-invite\?next=\/dashboard$/);
-    expect(await page.context().cookies()).toEqual(expect.arrayContaining([
-        expect.objectContaining({ name: projectCookie }),
-    ]));
 });

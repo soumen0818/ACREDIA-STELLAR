@@ -1,3 +1,4 @@
+import { buildConfirmationLink } from '@/lib/authFlow';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
@@ -167,13 +168,14 @@ export async function POST(
         }
 
         const origin = request.nextUrl.origin || 'http://localhost:3000';
+        const redirectTo = `${origin}/auth/confirm?next=/auth/accept-invite`;
         const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
             type: 'invite',
             email: student.email,
-            options: { redirectTo: `${origin}/auth/accept-invite?next=/dashboard` },
+            options: { redirectTo },
         });
 
-        const inviteLink = linkData?.properties?.action_link ?? null;
+        const inviteLink = buildConfirmationLink(redirectTo, 'invite', linkData?.properties?.hashed_token);
 
         if (linkError || !inviteLink) {
             structuredLog('ERROR', 'Student invite link generation failed', requestId, {
