@@ -3,10 +3,9 @@
 import { toast } from 'sonner';
 import { InstitutionConsolePage } from '@/components/console/InstitutionConsolePage';
 import { CredentialUploadForm } from '@/components/institution/CredentialUploadForm';
-import { ProtectedRoute } from '@/contexts/AuthContext';
 
 /** Issue a single credential — /dashboard/issue (formerly the "Issue credential" tab). */
-function IssueCredentialContent() {
+export default function IssueCredentialPage() {
     return (
         <InstitutionConsolePage
             title="Issue credential"
@@ -25,13 +24,5 @@ function IssueCredentialContent() {
                 />
             )}
         </InstitutionConsolePage>
-    );
-}
-
-export default function IssueCredentialPage() {
-    return (
-        <ProtectedRoute allowedRoles={['institution']}>
-            <IssueCredentialContent />
-        </ProtectedRoute>
     );
 }

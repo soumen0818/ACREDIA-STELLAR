@@ -2,10 +2,9 @@
 
 import { InstitutionConsolePage } from '@/components/console/InstitutionConsolePage';
 import { BatchCredentialImport } from '@/components/institution/BatchCredentialImport';
-import { ProtectedRoute } from '@/contexts/AuthContext';
 
 /** Bulk issuance from CSV — /dashboard/batch-import (formerly the "Bulk import" tab). */
-function BatchImportContent() {
+export default function BatchImportPage() {
     return (
         <InstitutionConsolePage
             title="Batch import"
@@ -22,13 +21,5 @@ function BatchImportContent() {
                 />
             )}
         </InstitutionConsolePage>
-    );
-}
-
-export default function BatchImportPage() {
-    return (
-        <ProtectedRoute allowedRoles={['institution']}>
-            <BatchImportContent />
-        </ProtectedRoute>
     );
 }

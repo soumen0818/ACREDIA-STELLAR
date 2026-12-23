@@ -9,6 +9,7 @@ vi.mock('../src/lib/supabase', () => ({
     safeGetSession: vi.fn(async () => ({ data: { session: null } })),
 }));
 
+import { sessionUser } from './fixtures/supabaseSession';
 import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
 import { StellarProvider, useStellarAccount } from '../src/contexts/StellarContext';
 
@@ -56,10 +57,10 @@ describe('useAuth', () => {
     it('reads the provider inside one', () => {
         expect(
             renderToStaticMarkup(
-                <AuthProvider>
+                <AuthProvider initialState={{ user: sessionUser, userRole: 'student', loading: false }}>
                     <SessionState />
                 </AuthProvider>,
             ),
-        ).toBe('<span>loading</span>');
+        ).toBe('<span>issuer@acredia.test</span>');
     });
 });

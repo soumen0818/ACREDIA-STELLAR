@@ -7,10 +7,9 @@ import { Card } from '@/components/ui/card';
 
 import { activeNetwork } from '@/lib/stellar';
 import { useStellarAccount } from '@/contexts/StellarContext';
-import { ProtectedRoute } from '@/contexts/AuthContext';
 
 /** Wallet section of the student console — /dashboard/wallet. */
-function StudentWalletContent() {
+export default function StudentWalletPage() {
     const { address } = useStellarAccount();
 
     return (
@@ -61,13 +60,5 @@ function StudentWalletContent() {
                 </Card>
             </div>
         </ConsolePage>
-    );
-}
-
-export default function StudentWalletPage() {
-    return (
-        <ProtectedRoute allowedRoles={['student']}>
-            <StudentWalletContent />
-        </ProtectedRoute>
     );
 }

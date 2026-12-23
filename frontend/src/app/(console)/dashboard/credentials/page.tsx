@@ -6,7 +6,7 @@ import StudentCredentialsList from '@/components/student/StudentCredentialsList'
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 function ListFallback() {
     return (
@@ -19,7 +19,7 @@ function ListFallback() {
 }
 
 /** Credentials issued to the signed-in student — /dashboard/credentials. */
-function StudentCredentialsContent() {
+export default function StudentCredentialsPage() {
     const { user } = useAuth();
 
     return (
@@ -33,13 +33,5 @@ function StudentCredentialsContent() {
                 <StudentCredentialsList studentId={user?.id || ''} />
             </Suspense>
         </ConsolePage>
-    );
-}
-
-export default function StudentCredentialsPage() {
-    return (
-        <ProtectedRoute allowedRoles={['student']}>
-            <StudentCredentialsContent />
-        </ProtectedRoute>
     );
 }

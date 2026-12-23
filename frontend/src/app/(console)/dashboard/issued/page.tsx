@@ -5,7 +5,6 @@ import { InstitutionConsolePage } from '@/components/console/InstitutionConsoleP
 import { IssuedCredentialsList } from '@/components/institution/IssuedCredentialsList';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ProtectedRoute } from '@/contexts/AuthContext';
 
 function ListFallback() {
     return (
@@ -18,7 +17,7 @@ function ListFallback() {
 }
 
 /** Issued credentials — /dashboard/issued (formerly the "View issued" tab). */
-function IssuedCredentialsContent() {
+export default function IssuedCredentialsPage() {
     return (
         <InstitutionConsolePage
             title="Issued credentials"
@@ -32,13 +31,5 @@ function IssuedCredentialsContent() {
                 </Suspense>
             )}
         </InstitutionConsolePage>
-    );
-}
-
-export default function IssuedCredentialsPage() {
-    return (
-        <ProtectedRoute allowedRoles={['institution']}>
-            <IssuedCredentialsContent />
-        </ProtectedRoute>
     );
 }

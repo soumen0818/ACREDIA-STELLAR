@@ -3,19 +3,14 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase, signOut, safeGetSession } from '@/lib/supabase';
-import { useRouter } from 'next/navigation';
-import { buildAuthRedirect } from '@/lib/authFlow';
 import { resolveUserRoleClient } from '@/lib/roleResolver';
 import { getE2eState } from '@/lib/e2e';
-import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
     createRoleSession,
-    INITIAL_SESSION_STATE,
-    routeGate,
     type RoleSession,
     type SessionState,
 } from '@/lib/authSession';
-import type { AppRole, RoleState } from '@/types';
+import type { RoleState } from '@/types';
 
 interface AuthContextType {
     user: User | null;
@@ -28,16 +23,16 @@ interface AuthContextType {
 // session that never finishes loading, with no sign the provider is missing.
 const AuthContext = createContext<AuthContextType | null>(null);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [state, setState] = useState<SessionState>(INITIAL_SESSION_STATE);
+export function AuthProvider({ children, initialState }: { children: React.ReactNode; initialState: SessionState }) {
+    const [state, setState] = useState<SessionState>(initialState);
     const sessionRef = useRef<RoleSession | null>(null);
 
     useEffect(() => {
-        // `loading` stays true until the role is known, and only the latest
-        // lookup applies (issue #342; see src/lib/authSession.ts).
+        // Same-user refreshes retain the role resolved by the server.
         const session = createRoleSession(
             (user) => resolveUserRoleClient(supabase, user),
             (patch) => setState((previous) => ({ ...previous, ...patch })),
+            initialState.user?.id,
         );
         sessionRef.current = session;
 
@@ -65,7 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             session.stop();
             subscription.unsubscribe();
         };
-    }, []);
+    }, [initialState.user?.id]);
 
     const handleSignOut = async () => {
         await signOut();
@@ -93,52 +88,4 @@ export function useAuth() {
         throw new Error('useAuth must be used within an AuthProvider');
     }
     return context;
-}
-
-// Protected route component
-/**
- * UI-only route guard.
- *
- * IMPORTANT: This is for UX only (preventing flashes of content).
- * Every privileged action MUST be re-checked server-side (via serverAuth.ts)
- * or on-chain. Do not rely on this component for actual security.
- */
-export function ProtectedRoute({
-    children,
-    allowedRoles,
-    withShell,
-}: {
-    children: React.ReactNode;
-    allowedRoles?: AppRole[];
-    withShell?: boolean;
-}) {
-    const { user, loading, userRole } = useAuth();
-    const router = useRouter();
-    // A known user whose role is still being looked up is loading: a
-    // role-gated page must not mount before it is known to be allowed (#342).
-    const gate = routeGate({ user, loading, userRole }, allowedRoles);
-
-    useEffect(() => {
-        if (gate === 'sign-in') {
-            const currentPath =
-                typeof window !== 'undefined'
-                    ? buildAuthRedirect(window.location.pathname, window.location.search)
-                    : '/auth/login';
-            router.push(currentPath);
-        }
-
-        if (gate === 'not-allowed') {
-            router.push('/dashboard');
-        }
-    }, [gate, router]);
-
-    if (gate === 'loading') {
-        return <ConsoleSkeleton withShell={withShell} />;
-    }
-
-    if (gate !== 'render') {
-        return null;
-    }
-
-    return <>{children}</>;
 }

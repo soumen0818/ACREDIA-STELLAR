@@ -6,7 +6,7 @@ import { ConsolePage } from '@/components/console/ConsoleShell';
 import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import { AccountSettingsPanels } from '@/components/settings/AccountSettingsPanels';
 
-import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 /**
  * Dashboard Settings page — /dashboard/settings
@@ -20,7 +20,7 @@ import { ProtectedRoute, useAuth } from '@/contexts/AuthContext';
  *
  * Admins have the same panels at /admin/settings, inside their own console.
  */
-function SettingsContent() {
+export default function DashboardSettingsPage() {
     const { userRole } = useAuth();
     const router = useRouter();
 
@@ -43,13 +43,5 @@ function SettingsContent() {
         >
             <AccountSettingsPanels />
         </ConsolePage>
-    );
-}
-
-export default function DashboardSettingsPage() {
-    return (
-        <ProtectedRoute>
-            <SettingsContent />
-        </ProtectedRoute>
     );
 }

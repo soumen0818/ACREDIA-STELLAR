@@ -2,7 +2,6 @@
 
 import { InstitutionConsolePage } from '@/components/console/InstitutionConsolePage';
 import { TeamManager } from '@/components/institution/TeamManager';
-import { ProtectedRoute } from '@/contexts/AuthContext';
 
 /**
  * Team — /dashboard/team (Issue #307).
@@ -10,7 +9,7 @@ import { ProtectedRoute } from '@/contexts/AuthContext';
  * Owners invite, re-role and remove their institution's members here, without
  * an Acredia admin, so the institution never depends on one person.
  */
-function TeamContent() {
+export default function TeamPage() {
     return (
         <InstitutionConsolePage
             title="Team"
@@ -18,13 +17,5 @@ function TeamContent() {
         >
             {() => <TeamManager />}
         </InstitutionConsolePage>
-    );
-}
-
-export default function TeamPage() {
-    return (
-        <ProtectedRoute allowedRoles={['institution']}>
-            <TeamContent />
-        </ProtectedRoute>
     );
 }
