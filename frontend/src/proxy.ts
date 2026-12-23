@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { buildCspString } from './lib/securityHeaders';
-import type { SetAllCookies } from '@supabase/ssr';
+import { buildAuthRedirect } from './lib/authFlow';
+import type { CookieMethodsServer, SetAllCookies } from '@supabase/ssr';
 import { captureException } from './lib/debug';
 import { runtimeConfig } from './lib/runtimeConfig';
 import { hasSupabaseAuthCookie } from './lib/supabaseAuthCookies';
 
-function needsSessionRefresh(pathname: string): boolean {
+function needsApiRefresh(pathname: string): boolean {
     return (
-        /^\/(dashboard|admin)(\/|$)/.test(pathname) ||
         /^\/api\/(account|admin|institution|student)(\/|$)/.test(pathname) ||
         /^\/api\/credentials\/[^/]+\/document$/.test(pathname) ||
         pathname === '/api/auth/accept-invite' ||
@@ -43,14 +43,13 @@ export async function proxy(request: NextRequest) {
     const cookieChanges: Parameters<SetAllCookies>[0] = [];
     const authHeaders = new Headers();
     const { url, anonKey } = runtimeConfig.supabase;
-    if (
-        needsSessionRefresh(request.nextUrl.pathname) &&
-        anonKey &&
-        hasSupabaseAuthCookie(request.cookies.getAll(), url)
-    ) {
+    const { pathname, search } = request.nextUrl;
+    const isConsole = /^\/(dashboard|admin)(\/|$)/.test(pathname);
+    let redirectToLogin = isConsole;
+    if (isConsole || (needsApiRefresh(pathname) && anonKey && hasSupabaseAuthCookie(request.cookies.getAll(), url))) {
         try {
-            const { createServerSupabaseClient } = await import('./lib/supabaseServer');
-            const supabase = await createServerSupabaseClient({
+            const { createServerSupabaseClient, getServerSession } = await import('./lib/supabaseServer');
+            const adapter: CookieMethodsServer = {
                 getAll: () => request.cookies.getAll(),
                 setAll(changes, headers) {
                     for (const { name, value, options } of changes) {
@@ -60,20 +59,24 @@ export async function proxy(request: NextRequest) {
                     cookieChanges.push(...changes);
                     for (const [name, value] of Object.entries(headers)) authHeaders.set(name, value);
                 },
-            });
-            // getSession rotates expired cookies. Access decisions use getServerSession's verified user.
-            await supabase.auth.getSession();
+            };
+            if (isConsole) {
+                const session = await getServerSession({ cookies: request.cookies, adapter });
+                redirectToLogin = !session?.user;
+            } else {
+                const supabase = await createServerSupabaseClient(adapter);
+                await supabase.auth.getSession();
+            }
             requestHeaders.set('cookie', request.cookies.toString());
         } catch (error) {
             captureException(error, { requestId, context: 'proxy: refresh session' });
         }
     }
 
-    const response = NextResponse.next({
-        request: {
-            headers: requestHeaders,
-        },
-    });
+    const response = redirectToLogin
+        ? NextResponse.redirect(new URL(buildAuthRedirect(pathname, search), request.url))
+        : NextResponse.next({ request: { headers: requestHeaders } });
+    if (redirectToLogin) response.headers.set('Cache-Control', 'private, no-store');
 
     // Also attach to response headers
     response.headers.set('x-request-id', requestId);

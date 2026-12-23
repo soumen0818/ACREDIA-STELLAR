@@ -1,4 +1,5 @@
 import { createServerClient, type CookieMethodsServer } from '@supabase/ssr';
+import type { NextRequest } from 'next/server';
 import type { User } from '@supabase/supabase-js';
 import { readE2eSession, type E2eServerSession } from './e2eServerSession';
 import { runtimeConfig } from './runtimeConfig';
@@ -32,14 +33,15 @@ export async function createServerSupabaseClient(adapter?: CookieMethodsServer) 
     return createServerClient(url, anonKey, { cookies: adapter, cookieOptions: supabaseAuthCookieOptions });
 }
 
-export async function getServerSession(): Promise<ServerSession | null> {
-    const { cookies } = await import('next/headers');
-    const store = await cookies();
+export async function getServerSession(
+    proxy?: { cookies: NextRequest['cookies']; adapter: CookieMethodsServer },
+): Promise<ServerSession | null> {
+    const store = proxy?.cookies ?? await (await import('next/headers')).cookies();
     const testSession = readE2eSession(store);
     if (testSession) return { ...testSession, accessToken: null };
 
     if (!anonKey || !hasSupabaseAuthCookie(store.getAll(), url)) return null;
-    const client = await createServerSupabaseClient();
+    const client = await createServerSupabaseClient(proxy?.adapter);
     const { data: { session }, error: sessionError } = await client.auth.getSession();
     if (sessionError || !session) return null;
 
