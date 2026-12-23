@@ -46,15 +46,7 @@ export default function DashboardPage() {
         }
     }, [router]);
 
-    // Admins have their own console at /admin; /dashboard is not a second one.
-    useEffect(() => {
-        if (userRole === 'admin') {
-            setRedirecting(true);
-            router.replace('/admin');
-        }
-    }, [userRole, router]);
-
-    if (redirecting || userRole === 'admin') {
+    if (redirecting) {
         return <ConsoleSkeleton />;
     }
 

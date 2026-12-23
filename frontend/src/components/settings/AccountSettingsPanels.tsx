@@ -73,7 +73,7 @@ export function AccountSettingsPanels() {
             <AccountInformationPanel />
 
             {/* API Keys (for institutions) */}
-            {user?.user_metadata?.role === 'institution' && <ApiKeysManager />}
+            {userRole === 'institution' && <ApiKeysManager />}
 
             {mustRequestRemoval && (
                 <Card className="p-6">

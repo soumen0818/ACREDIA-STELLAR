@@ -91,6 +91,8 @@ async function setE2eSessionCookie(page: Page, state: E2eState) {
     const value = encodeURIComponent(JSON.stringify({
         user: state.session.user,
         role: state.role ?? 'unknown',
+        institution: state.role === 'institution' && state.institution
+            ? { ...state.institution, status: 'verified' } : undefined,
     }));
     await context.addCookies([{
         name: E2E_SESSION_COOKIE,

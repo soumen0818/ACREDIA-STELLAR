@@ -9,6 +9,12 @@ const sessionSchema = z.object({
         email: z.email(),
         user_metadata: z.record(z.string(), z.unknown()).optional(),
     }),
+    institution: z.object({
+        id: z.string(),
+        name: z.string(),
+        walletAddress: z.string().nullable(),
+        status: z.string(),
+    }).optional(),
     role: z.enum(['student', 'institution', 'admin', 'unknown', 'unprovisioned', 'loading']),
 });
 

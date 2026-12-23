@@ -21,8 +21,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { User } from '@supabase/supabase-js';
-import type { AppRole, RoleState } from '@/types';
-import { getE2eState } from './e2e';
+import type { AppRole } from '@/types';
 import { resolveInstitutionIdForUser } from './institutionMembership';
 // ---------------------------------------------------------------------------
 // Core resolver (works with any Supabase client — browser or server)
@@ -43,51 +42,25 @@ export async function resolveUserRole(
         return 'unknown';
     }
 
-    // 1. Profiles table — DB-backed source of truth
-    const profileRole = await resolveFromProfiles(client, user.id);
-    if (profileRole) {
-        return profileRole;
-    }
-
-    // 2. Institutions table — existence check
-    const isInstitution = await hasRowIn(client, 'institutions', user.id);
-    if (isInstitution) {
-        return 'institution';
-    }
-
-    // 3. Students table — existence check
-    const isStudent = await hasRowIn(client, 'students', user.id);
-    if (isStudent) {
-        return 'student';
-    }
-
-    // 4. Nothing matched - role not provisioned
-    return 'unprovisioned';
+    return (await resolveRoleAndMembership(client, user.id)).role;
 }
 
-// ---------------------------------------------------------------------------
-// Client-side convenience wrapper
-// ---------------------------------------------------------------------------
-
-/**
- * Client-side role resolver.  Wraps {@link resolveUserRole} with the browser
- * Supabase singleton.  Designed to be called from `AuthContext`.
- */
-export async function resolveUserRoleClient(
+/** Preserve API profile precedence. Consoles also require current membership. */
+export async function resolveRoleAndMembership(
     client: SupabaseClient,
-    user: User | null,
-): Promise<RoleState> {
-    const e2eState = getE2eState();
-    if (e2eState?.enabled && (e2eState.role || e2eState.session)) {
-        // Asynchronous like the real lookup, so E2E sessions go through the
-        // same ordering in AuthProvider (issue #342).
-        if (e2eState.roleResolutionDelayMs) {
-            await new Promise((resolve) => setTimeout(resolve, e2eState.roleResolutionDelayMs));
-        }
-        return e2eState.role ?? 'unknown';
+    userId: string,
+    requireActiveMembership = false,
+): Promise<{ role: AppRole | 'unprovisioned'; institutionId: string | null }> {
+    const profile = await resolveFromProfiles(client, userId);
+    if (profile && (profile !== 'institution' || !requireActiveMembership)) {
+        return { role: profile, institutionId: null };
     }
 
-    return resolveUserRole(client, user);
+    const institutionId = await resolveInstitutionIdForUser(client, userId);
+    if (institutionId) return { role: 'institution', institutionId };
+
+    const { data } = await client.from('students').select('id').eq('auth_user_id', userId).maybeSingle();
+    return { role: data?.id ? 'student' : 'unprovisioned', institutionId: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -139,23 +112,4 @@ async function resolveFromProfiles(
     }
 
     return null;
-}
-
-/**
- * Check whether a row exists in the given table for the user.
- */
-async function hasRowIn(
-    client: SupabaseClient,
-    table: 'institutions' | 'students',
-    userId: string,
-): Promise<boolean> {
-    // Institution affiliation lives in the membership table since Issue #238;
-    // `students` still carries the user column directly.
-    if (table === 'institutions') {
-        return (await resolveInstitutionIdForUser(client, userId)) !== null;
-    }
-
-    const { data } = await client.from(table).select('id').eq('auth_user_id', userId).maybeSingle();
-
-    return !!data?.id;
 }

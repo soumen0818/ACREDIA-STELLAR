@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { buildCspString } from './lib/securityHeaders';
-import { resolveUserRole } from './lib/roleResolver';
+import { CONSOLE_HEADER, encodeConsoleState, resolveConsoleAccess } from './lib/consoleSession';
 import { buildAuthRedirect } from './lib/authFlow';
 import type { CookieMethodsServer, SetAllCookies } from '@supabase/ssr';
 import { captureException } from './lib/debug';
@@ -56,7 +56,7 @@ export async function proxy(request: NextRequest) {
     const { pathname, search } = request.nextUrl;
     const isConsole = /^\/(dashboard|admin)(\/|$)/.test(pathname);
     let destination = isConsole ? buildAuthRedirect(pathname, search) : null;
-    requestHeaders.delete('x-console-role');
+    requestHeaders.delete(CONSOLE_HEADER);
     if (isConsole || (needsApiRefresh(pathname) && anonKey && hasSupabaseAuthCookie(request.cookies.getAll(), url))) {
         try {
             const { createServerSupabaseClient, getServerSession } = await import('./lib/supabaseServer');
@@ -74,11 +74,11 @@ export async function proxy(request: NextRequest) {
             if (isConsole) {
                 const session = await getServerSession({ cookies: request.cookies, adapter });
                 if (session?.user) {
-                    const role = session.role ?? await resolveUserRole(
-                        await createServerSupabaseClient(adapter), session.user,
-                    );
-                    requestHeaders.set('x-console-role', role);
-                    destination = consoleRedirect(pathname, role);
+                    const access = session.accessToken === null
+                        ? { userRole: session.role, institution: session.institution ?? null }
+                        : await resolveConsoleAccess(await createServerSupabaseClient(adapter), session.user);
+                    destination = consoleRedirect(pathname, access.userRole);
+                    if (!destination) requestHeaders.set(CONSOLE_HEADER, encodeConsoleState(session, access));
                 }
             } else {
                 const supabase = await createServerSupabaseClient(adapter);

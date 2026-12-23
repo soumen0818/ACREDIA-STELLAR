@@ -57,7 +57,7 @@ describe('useAuth', () => {
     it('reads the provider inside one', () => {
         expect(
             renderToStaticMarkup(
-                <AuthProvider initialState={{ user: sessionUser, userRole: 'student', loading: false }}>
+                <AuthProvider initialState={{ user: sessionUser, userRole: 'student', institution: null }}>
                     <SessionState />
                 </AuthProvider>,
             ),
