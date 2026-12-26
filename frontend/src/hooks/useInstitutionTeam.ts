@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 import type { ContinuityAssessment } from '@/lib/institutionContinuity';
 import type { InstitutionMemberView } from '@/lib/institutionMembers';
@@ -10,39 +11,6 @@ export const TEAM_CHANGED_EVENT = 'acredia:team-changed';
 
 export function notifyTeamChanged(): void {
     window.dispatchEvent(new Event(TEAM_CHANGED_EVENT));
-}
-
-/** An API failure that keeps the server's machine-readable `code`. */
-export class TeamApiError extends Error {
-    constructor(
-        message: string,
-        readonly code: string | null,
-        readonly status: number,
-    ) {
-        super(message);
-        this.name = 'TeamApiError';
-    }
-}
-
-/** Calls a team-management route; the Supabase session cookie carries auth. */
-export async function teamFetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const headers = new Headers(options?.headers);
-    if (options?.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-    }
-
-    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
-    const payload = await response.json().catch(() => null);
-
-    if (!response.ok || !payload?.success) {
-        throw new TeamApiError(
-            payload?.error || 'Request failed',
-            payload?.code ?? null,
-            response.status,
-        );
-    }
-
-    return payload as T;
 }
 
 export interface InstitutionTeamState {
@@ -67,7 +35,7 @@ export function useInstitutionTeam(): InstitutionTeamState {
 
     const refresh = useCallback(async () => {
         try {
-            const payload = await teamFetch<{
+            const payload = await api.get<{
                 members: InstitutionMemberView[];
                 continuity: ContinuityAssessment;
                 canManage: boolean;
@@ -77,7 +45,7 @@ export function useInstitutionTeam(): InstitutionTeamState {
             setCanManage(payload.canManage);
             setError(null);
         } catch (err) {
-            if (!(err instanceof TeamApiError) || err.status >= 500) {
+            if (!(err instanceof ApiError) || err.status >= 500) {
                 captureException(err, { context: 'useInstitutionTeam' });
             }
             setError(err instanceof Error ? err.message : 'Failed to load your team');
