@@ -5,7 +5,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { adminFetch } from '@/lib/adminApi';
+import { api } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 
 interface TableRetention {
@@ -84,9 +84,7 @@ export function RetentionPanel({ refreshToken }: { refreshToken?: number }) {
 
         const load = async () => {
             try {
-                const data = await adminFetch<{ retention: RetentionStatus }>(
-                    '/api/admin/retention',
-                );
+                const data = await api.get<{ retention: RetentionStatus }>('/api/admin/retention');
                 if (cancelled) return;
                 setStatus(data.retention);
                 setFailed(false);

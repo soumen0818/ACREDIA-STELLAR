@@ -28,6 +28,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { api } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 import {
     downloadStudentCsvTemplate,
@@ -49,23 +50,6 @@ interface Student {
     claimedAt: string | null;
     deactivatedAt: string | null;
     createdAt: string | null;
-}
-
-/** Calls an institution API route; the Supabase session cookie carries auth. */
-async function institutionFetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const headers = new Headers(options?.headers);
-    if (options?.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-    }
-
-    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
-    const payload = await response.json().catch(() => null);
-
-    if (!response.ok || !payload?.success) {
-        throw new Error(payload?.error || 'Request failed');
-    }
-
-    return payload as T;
 }
 
 function StatusBadge({ student }: { student: Student }) {
@@ -121,11 +105,9 @@ export function StudentRoster() {
                 if (silent) setRefreshing(true);
                 else setLoading(true);
 
-                const params = new URLSearchParams();
-                if (query.trim()) params.set('search', query.trim());
-
-                const data = await institutionFetch<{ students: Student[] }>(
-                    `/api/institution/students?${params.toString()}`,
+                const data = await api.get<{ students: Student[] }>(
+                    '/api/institution/students',
+                    { search: query.trim() },
                 );
                 setStudents(data.students);
                 setError('');
@@ -159,18 +141,15 @@ export function StudentRoster() {
         setSubmitting(true);
 
         try {
-            await institutionFetch('/api/institution/students', {
-                method: 'POST',
-                body: JSON.stringify({
-                    students: [
-                        {
-                            name: form.name.trim(),
-                            email: form.email.trim(),
-                            studentRef: form.studentRef.trim() || undefined,
-                            walletAddress: form.walletAddress.trim() || undefined,
-                        },
-                    ],
-                }),
+            await api.post('/api/institution/students', {
+                students: [
+                    {
+                        name: form.name.trim(),
+                        email: form.email.trim(),
+                        studentRef: form.studentRef.trim() || undefined,
+                        walletAddress: form.walletAddress.trim() || undefined,
+                    },
+                ],
             });
 
             toast.success('Student added');
@@ -206,19 +185,16 @@ export function StudentRoster() {
         setImporting(true);
 
         try {
-            const data = await institutionFetch<{
+            const data = await api.post<{
                 summary: { created: number };
                 rejected: Array<{ email: string; error: string }>;
             }>('/api/institution/students', {
-                method: 'POST',
-                body: JSON.stringify({
-                    students: valid.map((row) => ({
-                        name: row.name,
-                        email: row.email,
-                        studentRef: row.studentRef,
-                        walletAddress: row.walletAddress,
-                    })),
-                }),
+                students: valid.map((row) => ({
+                    name: row.name,
+                    email: row.email,
+                    studentRef: row.studentRef,
+                    walletAddress: row.walletAddress,
+                })),
             });
 
             setImportReport({ created: data.summary.created, rejected: data.rejected });
@@ -239,13 +215,10 @@ export function StudentRoster() {
         setSubmitting(true);
 
         try {
-            await institutionFetch(`/api/institution/students/${editing.id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                    name: editForm.name.trim(),
-                    studentRef: editForm.studentRef.trim() || null,
-                    walletAddress: editForm.walletAddress.trim() || null,
-                }),
+            await api.patch(`/api/institution/students/${editing.id}`, {
+                name: editForm.name.trim(),
+                studentRef: editForm.studentRef.trim() || null,
+                walletAddress: editForm.walletAddress.trim() || null,
             });
 
             toast.success('Student updated');
@@ -262,9 +235,8 @@ export function StudentRoster() {
         const deactivating = student.status !== 'deactivated';
 
         try {
-            await institutionFetch(`/api/institution/students/${student.id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ status: deactivating ? 'deactivated' : 'active' }),
+            await api.patch(`/api/institution/students/${student.id}`, {
+                status: deactivating ? 'deactivated' : 'active',
             });
 
             toast.success(
@@ -280,9 +252,8 @@ export function StudentRoster() {
 
     const handleInvite = async (student: Student) => {
         try {
-            const data = await institutionFetch<{ inviteLink: string; email: string }>(
+            const data = await api.post<{ inviteLink: string; email: string }>(
                 `/api/institution/students/${student.id}/invite`,
-                { method: 'POST' },
             );
 
             setInvite({ email: data.email, link: data.inviteLink });

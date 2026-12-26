@@ -28,10 +28,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { api } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 import { AT_RISK_LEVELS, CONTINUITY_LABELS, continuityBadgeClass } from '@/lib/institutionContinuity';
 import {
-    adminFetch,
     formatDate,
     onboardingBadgeClass,
     onboardingLabel,
@@ -192,7 +192,7 @@ function InstitutionsContent() {
                 setLoading(true);
             }
 
-            const data = await adminFetch<{ institutions: AdminInstitutionSummary[] }>(
+            const data = await api.get<{ institutions: AdminInstitutionSummary[] }>(
                 '/api/admin/institutions',
             );
             setInstitutions(data.institutions);
@@ -234,15 +234,12 @@ function InstitutionsContent() {
                 internalNotes: form.internalNotes.trim() || undefined,
             };
 
-            const data = await adminFetch<{
+            const data = await api.post<{
                 institution: { id: string; name: string };
                 inviteLink: string | null;
                 inviteExpiresAt: string | null;
                 message: string;
-            }>('/api/admin/institutions', {
-                method: 'POST',
-                body: JSON.stringify(payload),
-            });
+            }>('/api/admin/institutions', payload);
 
             setInvite({
                 institutionName: data.institution.name,

@@ -194,16 +194,24 @@ describe('apiClient', () => {
         expect(mockRefreshSession).not.toHaveBeenCalled();
     });
 
-    it('replaces hand-built Authorization headers in all ten listed browser modules', () => {
+    it('replaces hand-built Authorization headers in the listed browser modules', () => {
         const migratedModules = [
             'src/app/auth/accept-invite/page.tsx',
+            'src/app/(console)/admin/institutions/[id]/page.tsx',
+            'src/app/(console)/admin/institutions/page.tsx',
+            'src/app/(console)/admin/page.tsx',
             'src/app/(console)/dashboard/settings/ApiKeysManager.tsx',
+            'src/components/admin/PendingInstitutionsPanel.tsx',
+            'src/components/admin/RetentionPanel.tsx',
             'src/components/institution/AuthorizeIssuer.tsx',
             'src/components/institution/InstitutionAnalytics.tsx',
             'src/components/institution/IssuedCredentialsList.tsx',
+            'src/components/institution/StudentRoster.tsx',
+            'src/components/institution/TeamManager.tsx',
             'src/components/settings/AccountSettingsPanels.tsx',
             'src/components/student/StudentCredentialsList.tsx',
             'src/hooks/useInstitutionProfile.ts',
+            'src/hooks/useInstitutionTeam.ts',
             'src/lib/credentialDocumentAccess.ts',
             'src/lib/credentialDocumentUpload.ts',
         ];
@@ -216,20 +224,6 @@ describe('apiClient', () => {
             expect(source, `${relPath} should import from apiClient`).toMatch(
                 /client\/apiClient/,
             );
-        }
-    });
-
-    it('keeps the remaining browser fetch helpers on the session cookie', () => {
-        for (const relPath of [
-            'src/lib/adminApi.ts',
-            'src/components/institution/StudentRoster.tsx',
-            'src/hooks/useInstitutionTeam.ts',
-        ]) {
-            const source = readFileSync(join(process.cwd(), relPath), 'utf8');
-            expect(source, `${relPath} still contains a hand-built Authorization header`).not.toMatch(
-                /['"]Authorization['"]|\bAuthorization\s*:|Bearer\s+\$\{/,
-            );
-            expect(source, `${relPath} should send the session cookie`).toMatch(/credentials: 'same-origin'/);
         }
     });
 });
