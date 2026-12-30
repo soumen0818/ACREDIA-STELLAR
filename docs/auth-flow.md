@@ -109,10 +109,10 @@ sources in order and stops at the first match:
 > `institutions` row does not re-grant issuer access to a user whose
 > profile says `student` (`tests/serverAuth.institution.test.ts`).
 
-Wrappers: `resolveUserRoleClient(client, user)` for `AuthProvider`, and
-`resolveUserRoleServer(client, userId)` for routes, which fetches the user via
-`auth.admin.getUserById()` first. Both sides share one resolver, so a role
-check can never drift between browser and server.
+Callers: `resolveUserRoleServer(client, userId)` for API routes, which fetches
+the user via `auth.admin.getUserById()` first, and `resolveRoleAndMembership()`
+for the console proxy (section 6), which also returns the active institution.
+The role is only ever resolved on the server; the browser receives the result.
 
 ---
 
@@ -175,26 +175,34 @@ through `/api/institution/credentials/confirm` and `/revoke`.
 
 ---
 
-## 6. Client-Side State
+## 6. Console Access and Client-Side State
 
-`useAuth()` from `src/contexts/AuthContext.tsx` returns `{ user, userRole,
-loading, signOut }`. `AuthProvider` reads the cookie session with
-`safeGetSession()`, resolves the role through `createRoleSession`
-(`src/lib/authSession.ts`), and follows `onAuthStateChange`.
+Console pages (`src/app/(console)/admin/**`, `src/app/(console)/dashboard/**`)
+are gated **before any HTML is sent**, in `src/proxy.ts`:
 
-```tsx
-const { user, userRole, loading } = useAuth();
-if (loading) return <ConsoleSkeleton />;
-```
+1. No verified session → redirect to `/auth/login?next=<path>`.
+2. `resolveConsoleAccess()` (`src/lib/consoleSession.ts`) resolves the role and
+   the active institution membership server-side. `'admin'` additionally
+   requires `isTrustedAdminEmail()`; an institution user needs an active
+   membership.
+3. `consoleRedirect()` sends a wrong-role visitor to their own console
+   (`/admin` is admin-only; credentials and wallet pages are for students;
+   other dashboard pages for institution members; settings for any role).
+4. Otherwise the proxy writes the request-only `x-acredia-console` header
+   (display fields only, base64url JSON). Any inbound copy of that header is
+   deleted first, so a client cannot forge it.
 
-`ProtectedRoute` (same file) wraps the dashboard and admin layouts and a few
-pages. It renders a skeleton while the role loads and uses `router.push` to
-send signed-out or wrong-role visitors to `/auth/login?next=` or
-`/dashboard`. It is a rendering aid, not access control: every privileged
-action is re-checked by a route guard. The review's Phase 2 still lists
-replacing it with a proxy redirect and a server layout; until then, new
-console pages under `(console)/dashboard` or `(console)/admin` need no wrapper
-of their own, the segment layout already has one.
+The `(console)` layout reads the header with `readConsoleState()` and passes it
+to `AuthProvider` as `initialState`. `useAuth()` therefore returns
+`{ user, userRole, loading: false, signOut }` on the first render, with no
+client-side role lookup and no loading flash; `useConsoleInstitution()` returns
+the institution the server resolved. `AuthProvider` reloads the page on
+`SIGNED_OUT` or an account switch in another tab, which re-runs the proxy
+checks.
+
+This is a rendering decision, not the only control: every privileged action is
+re-checked by an API route guard (section 4) and by RLS. New console pages need
+no wrapper of their own.
 
 ---
 
@@ -205,25 +213,26 @@ admin (institutions) or by an institution (students), and the user first signs
 in through an email link.
 
 ```
-admin/institution route ──generateLink / inviteUserByEmail──▶ email
-                                                               │
-   redirectTo = ${origin}/auth/accept-invite?next=/dashboard   │
-             or ${origin}/auth/reset-password?next=/dashboard  ▼
-browser opens link ──▶ acceptEmailLinkSession() ──▶ setSession() ──▶ cookie
-                        (reads #access_token / #refresh_token,
-                         strips the hash; PKCE links go through the SDK)
-accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──▶ set password
-                   ──api.post('/api/auth/accept-invite')──▶ membership activated
+admin/institution route ──generateLink / inviteUserByEmail / resetPasswordForEmail──▶ email
+     redirectTo = ${origin}/auth/confirm?next=/auth/accept-invite                    │
+               or ${origin}/auth/confirm?next=/auth/reset-password                   ▼
+browser opens ${redirectTo}&token_hash=…&type=invite|recovery|magiclink
+     ──▶ GET /auth/confirm (route handler) ──verifyOtp({ token_hash, type })──▶ session cookie
+     ──303──▶ sanitizeAuthRedirect(next) (token never reaches the page)
+accept-invite page ──set password──▶ api.post('/api/auth/accept-invite') ──▶ membership activated
 ```
 
-- `acceptEmailLinkSession()` (`src/lib/supabase.ts`) runs on
-  `/auth/accept-invite`, `/auth/reset-password` and `/auth/login`. It handles
-  implicit-flow links (admin-issued `generateLink` and pre-migration recovery
-  links) by reading the tokens from the URL hash and calling `setSession`;
-  browser-initiated recovery links use the SDK's PKCE exchange.
-- The accept-invite and reset-password pages wait up to 1.5 s for a session
-  via `onAuthStateChange` or `safeGetSession()`, then show "link expired" if
-  none arrives.
+- `src/app/auth/confirm/route.ts` verifies the single-use `token_hash` on the
+  server, stores the session in the cookie, and redirects with `303`,
+  `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. A
+  missing, invalid, used or expired link goes to `/auth/link-expired`.
+- Admin-issued links (`generateLink`) are built with `buildConfirmationLink()`
+  (`src/lib/authFlow.ts`), which appends the hashed token to the same
+  `/auth/confirm` URL. Emailed links depend on the Supabase email templates;
+  see `docs/ops/auth-email-confirmation.md` (Invite and Reset templates must be
+  built from `{{ .RedirectTo }}`).
+- `/auth/accept-invite` and `/auth/reset-password` only read the session that
+  `/auth/confirm` already set (`safeGetSession()`).
 - `POST /api/auth/accept-invite` runs behind `requireAuthenticatedRequest` and
   activates the **caller's** pending `institution_users` row; the membership
   comes from the verified session, never from the body.
@@ -231,6 +240,8 @@ accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──�
   from the allowed list only, otherwise `/dashboard`.
 - Password sign-in (`/auth/login`) calls `signInWithPassword`, then
   `router.push(next)`. A visitor who already has a session is sent on at once.
+  `/auth/login` still accepts legacy implicit-flow links (`#access_token=…`)
+  through `acceptEmailLinkSession()` in `src/lib/supabase.ts`.
 
 ---
 
@@ -257,10 +268,10 @@ Both the profile role **and** the allowlist must match for
   `apiClient`; the cookie carries the session.
 - **A guarded route without `checkSameOrigin`.** All three guards include it;
   do not bypass them with a custom cookie read.
-- **Treating `ProtectedRoute` or `AuthProvider` as security.** They shape the
-  UI. Data is protected by the route guards and RLS.
-- **Forgetting `loading`.** On first render `userRole` is `'loading'`; branch
-  on `loading` before branching on the role.
+- **Treating `AuthProvider` as security.** It only displays what the proxy
+  resolved. Data is protected by the route guards and RLS.
+- **Resolving the role in the browser.** Console pages get it from the server
+  (section 6); do not add a client-side role lookup or a page-level role gate.
 - **`getSession()` in the browser.** Use `safeGetSession()`, which handles
   invalid refresh tokens. On the server use `getServerSession()`, which
   verifies the identity with Auth.

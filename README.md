@@ -31,6 +31,7 @@
 ## 📑 Table of Contents
 
 - [Overview](#-overview)
+- [Screenshots & Demo](#-screenshots--demo)
 - [Why Stellar Network](#-why-stellar-network)
 - [The Problem](#-the-problem)
 - [Our Solution](#-our-solution)
@@ -79,6 +80,54 @@ Acredia solves these problems by creating **immutable, blockchain-verified crede
 > **Verifying** a credential works on any device with a browser. **Connecting a
 > wallet** to issue or claim one has device requirements today — see
 > [Connecting on a phone](#connecting-on-a-phone).
+
+---
+
+## 📸 Screenshots & Demo
+
+> 🎬 **Demo video (≈4 min, end to end):** _link coming soon_
+
+Captured from a local run on Stellar Testnet with real on-chain transactions
+(issuer authorization, issuance, batch issuance and revocation signed with Albedo).
+
+### Verify and share (public)
+
+| Verify by token ID | Shared credential (holder's link) |
+| --- | --- |
+| <img src="docs/screenshots/verify.png" alt="Credential verification result" /> | <img src="docs/screenshots/shared-credential.png" alt="Shared credential page" /> |
+| **Landing page** | **Verified issuer registry** |
+| <img src="docs/screenshots/landing.png" alt="Landing page" /> | <img src="docs/screenshots/issuers.png" alt="Verified issuer registry" /> |
+
+### Institution console
+
+| Overview | Issue a credential |
+| --- | --- |
+| <img src="docs/screenshots/institution-overview.png" alt="Institution overview" /> | <img src="docs/screenshots/issue-credential.png" alt="Issue credential form" /> |
+| **Issued credentials** | **Student roster** |
+| <img src="docs/screenshots/issued-credentials.png" alt="Issued credentials list" /> | <img src="docs/screenshots/students.png" alt="Student roster" /> |
+| **Team** | **Analytics** |
+| <img src="docs/screenshots/team.png" alt="Team members" /> | <img src="docs/screenshots/analytics.png" alt="Analytics" /> |
+
+### Student and admin
+
+| Student: my credentials | Admin: overview |
+| --- | --- |
+| <img src="docs/screenshots/student-credentials.png" alt="Student credentials" /> | <img src="docs/screenshots/admin-overview.png" alt="Admin overview" /> |
+
+<details>
+<summary><strong>Admin: institutions</strong></summary>
+
+<img src="docs/screenshots/admin-institutions.png" alt="Admin institutions list" />
+
+</details>
+
+### Mobile
+
+| Landing | Verify | Shared credential |
+| --- | --- | --- |
+| <img src="docs/screenshots/mobile-landing.png" alt="Mobile landing" width="260" /> | <img src="docs/screenshots/mobile-verify.png" alt="Mobile verification" width="260" /> | <img src="docs/screenshots/mobile-shared-credential.png" alt="Mobile shared credential" width="260" /> |
+| **Student credentials** | **Institution overview** | **Issued credentials** |
+| <img src="docs/screenshots/mobile-student-credentials.png" alt="Mobile student credentials" width="260" /> | <img src="docs/screenshots/mobile-institution-overview.png" alt="Mobile institution overview" width="260" /> | <img src="docs/screenshots/mobile-issued-credentials.png" alt="Mobile issued credentials" width="260" /> |
 
 ---
 
@@ -255,25 +304,33 @@ This single contract replaces two separate EVM contracts (CredentialNFT + Creden
 - Issuer revocation plus a distinct, auditable owner override for compromised issuer incidents
 - Timestamp-based issuance records via `env.ledger().timestamp()`
 
-**Contract Functions**:
+**Contract Functions** (`contracts/src/lib.rs`):
 
 | Function | Access | Description |
 |---|---|---|
-| `initialize(owner)` | One-time | Initialize contract with owner address |
-| `authorize_issuer(issuer)` | Owner only | Grant institution credential issuance rights |
-| `revoke_issuer(issuer)` | Owner only | Remove institution authorization |
-| `is_authorized_issuer(issuer)` | Public | Check if address is an authorized issuer |
-| `issue_credential(student, issuer, hash, uri)` | Authorized issuers | Mint a new credential, returns `token_id` |
-| `revoke_credential(token_id, issuer)` | Issuer only | Revoke an issued credential |
-| `get_credential(token_id)` | Public | Fetch full credential struct by ID |
-| `verify_credential(hash)` | Public | Look up credential by SHA-256 hash |
-| `is_revoked(token_id)` | Public | Check revocation status |
-| `total_credentials()` | Public | Get total credentials ever issued |
+| `__constructor(owner)` | Deploy time | Sets the owner atomically with deployment (there is no `initialize`) |
+| `get_owner()` / `get_pending_owner()` | Public | Current owner and any proposed successor |
+| `transfer_owner(new_owner)` → `accept_owner()` | Owner, then new owner | Two-step ownership handover |
+| `authorize_issuer(issuer)` / `revoke_issuer(issuer)` | Owner only | Grant or remove issuance rights (idempotent) |
+| `is_authorized_issuer(issuer)` | Public | Check if an address may issue |
+| `set_issuer_profile(issuer, name, profile_uri)` / `get_issuer_profile(issuer)` | Issuer / Public | Public issuer display profile |
+| `issue_credential(student, issuer, credential_hash, expires_at)` | Authorized issuer | Record a credential hash with optional expiry; returns `token_id` |
+| `batch_issue_credential(issuer, credentials)` | Authorized issuer | Issue several credentials in one transaction |
+| `revoke_credential(token_id, issuer)` | Issuing issuer | Revoke a credential it issued |
+| `admin_revoke_credential(token_id)` | Owner only | Audited override for a compromised issuer |
+| `get_credential(token_id)` / `verify_credential(credential_hash)` | Public | Look up by token ID or by SHA-256 hash |
+| `is_revoked(token_id)` / `credential_status(token_id)` | Public | Revocation flag / `Valid`, `Revoked`, `Expired` or `NotFound` |
+| `total_credentials()` | Public | Credentials ever issued |
+| `bump_credential(token_id)` | Anyone | Extend a credential's storage TTL (used by the TTL keeper) |
+| `pause()` / `unpause()` / `is_paused()` | Owner / Public | Emergency stop for state changes |
+| `propose_upgrade(hash)` → `upgrade(hash)`, `cancel_upgrade()`, `get_pending_upgrade()` | Owner only | Timelocked Wasm upgrade |
+| `get_storage_version()` / `migrate()` | Public / Owner | Storage schema version and migration |
 
 **Storage Architecture**:
-- `DataKey::Authorized(Address)` → `instance` storage (low-cost, ephemeral)
-- `DataKey::Credential(u64)` → `persistent` storage (permanent, survives ledger closings)
-- `DataKey::HashIndex(BytesN<32>)` → `persistent` storage (SHA-256 hash bytes → token_id index)
+- `instance` storage: `Owner`, `PendingOwner`, `NextTokenId`, `Paused`, `PendingUpgrade`, `StorageVersion` (contract-wide state that lives with the instance)
+- `persistent` storage: `Authorized(Address)`, `Credential(u64)`, `HashIndex(BytesN<32>)` (hash → token ID), `IssuerProfile(Address)`, `TotalCredentials`
+- Persistent entries need their TTL extended to stay live; the `/api/cron/ttl-keeper` job calls `bump_credential`.
+- No credential content or document link is stored on-chain: only the hash, holder, issuer, issue time and optional expiry.
 
 ### Stellar Testnet Deployment (Active)
 
@@ -357,7 +414,7 @@ extension would have put a ceiling on who that promise applies to
 
 | Wallet | Connect & sign transactions | Sign messages (`/claim`) |
 | --- | :---: | :---: |
-| [Freighter](https://www.freighter.app/) | ✅ | ✅ |
+| [Varial](https://varialwallet.com) (formerly Freighter) | ✅ | ✅ |
 | [xBull](https://xbull.app/) | ✅ | ✅ |
 | [Lobstr](https://lobstr.co/) | ✅ | ✅ |
 | [Hana](https://hanawallet.io/) | ✅ | ✅ |
@@ -450,7 +507,7 @@ Comprehensive unit testing utilizing `vitest` covering all utility logic nativel
 graph TD
     U["Student · Institution · Verifier"]
     FE["Next.js App (React 19)"]
-    FW["Stellar Wallet (Freighter, xBull, Lobstr, …)"]
+    FW["Stellar Wallet (Varial, xBull, Lobstr, …)"]
     API["Next.js API Routes"]
     AUTH["Supabase Auth"]
     DB[("Supabase Postgres + RLS")]
@@ -856,7 +913,7 @@ Acredia requires custom SMTP to avoid the strict ~3/hour send cap on Supabase's 
 
 1. **Install a Stellar wallet** — any of the registered wallets in
    [Supported wallets](#supported-wallets) works. Common choices:
-   - [Freighter](https://www.freighter.app/) — browser extension
+   - [Varial](https://varialwallet.com) (formerly Freighter) — browser extension
    - [xBull](https://xbull.app/) — browser extension and web
    - [Lobstr](https://lobstr.co/) — mobile-first, with a signer extension
    - [Albedo](https://albedo.link/) — web-based, no install (cannot claim; see the table)
@@ -1026,8 +1083,7 @@ frontend/
 │   │   │   └── IssuedCredentialsList.tsx     # Issued credentials
 │   │   ├── student/
 │   │   │   ├── StudentCredentialsList.tsx    # Student's credentials
-│   │   │   ├── QRCodeModal.tsx              # QR code display
-│   │   │   └── CredentialDiagnostic.tsx     # Debug component
+│   │   │   └── QRCodeModal.tsx              # QR code display
 │   │   ├── verification/
 │   │   │   └── (verification components)
 │   │   ├── shared/
