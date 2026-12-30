@@ -1109,6 +1109,11 @@ impl AcrediaCredential {
             wasm_hash: new_wasm_hash.clone(),
         }
         .publish(&env);
+        // soroban-sdk 30 deprecates this in favour of update_current_contract(
+        // ContractExecutable::Wasm(..)). Both replace this contract's Wasm, but the
+        // new API targets a different host function; keep the call the timelocked
+        // upgrade path was audited and tested with until a deliberate migration.
+        #[allow(deprecated)]
         env.deployer().update_current_contract_wasm(new_wasm_hash);
         extend_instance_ttl(&env);
         Ok(())

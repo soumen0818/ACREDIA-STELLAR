@@ -255,13 +255,30 @@ jobs:
       - name: Check Formatting
         run: cargo fmt -- --check
 
+      # soroban-sdk 30 only builds contracts through stellar-cli >= 30, which
+      # shakes the contract spec; a plain `cargo build` is refused (#401).
+      - name: Install Stellar CLI
+        env:
+          STELLAR_CLI_VERSION: 30.1.0
+          STELLAR_CLI_SHA256: 3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b
+        run: |
+          curl -sSfLo /tmp/stellar-cli.tgz "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${STELLAR_CLI_SHA256}  /tmp/stellar-cli.tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf /tmp/stellar-cli.tgz -C "$HOME/.local/bin" stellar
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - name: Compile to optimized WASM
-        run: cargo build --target wasm32v1-none --release
+        run: stellar contract build
 
       - name: Run Contract Tests
         run: cargo test --lib
 
+      # Clippy builds no artifact, so the spec-shaking guard is satisfied by
+      # declaring the CLI version installed above.
       - name: Run Clippy Linter
+        env:
+          STELLAR_CLI_VERSION: 30.1.0
         run: cargo clippy --target wasm32v1-none
 
   # Separate from smart-contracts so a new advisory fails this job only and

@@ -54,7 +54,7 @@ Before building and deploying, ensure you have:
 
 2. **Soroban CLI**
    ```bash
-   cargo install --locked stellar-cli
+   cargo install --locked stellar-cli  # v30+ (soroban-sdk 30 requires it to build)
    ```
 
 3. **Stellar Account**
@@ -81,7 +81,7 @@ contracts/
 
 ```bash
 cd contracts
-cargo build --target wasm32v1-none --release
+stellar contract build
 ```
 
 **Output**: `target/wasm32v1-none/release/acredia_stellar.wasm`
@@ -118,7 +118,7 @@ stellar keys address admin
 ### Step 2: Build Contract
 
 ```bash
-cargo build --target wasm32v1-none --release
+stellar contract build
 ```
 
 ### Step 3: Deploy to Stellar Testnet (sets the owner)
@@ -199,7 +199,7 @@ NEXT_PUBLIC_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
 
 ```bash
 # Build with optimizations (same command)
-cargo build --target wasm32v1-none --release
+stellar contract build
 
 # Deploy to Stellar Mainnet. The owner MUST be the multisig account
 # (docs/owner-key-custody.md); verify it with get_owner right after (Step 4).
@@ -343,7 +343,7 @@ View deployed contracts on Stellar Expert:
 
 ### Build Errors
 - **Solution**: Update Rust: `rustup update`
-- **Solution**: Install the Stellar CLI: `cargo install --locked stellar-cli`
+- **Solution**: Install the Stellar CLI: `cargo install --locked stellar-cli  # v30+ (soroban-sdk 30 requires it to build)`
 
 ### Deployment Fails
 - **Check**: Account has XLM for fees: the `admin` account on Stellar Expert (`stellar keys address admin` prints it)
@@ -407,7 +407,7 @@ testnet deployment is the safer route for testing this checkout.
 1. **Build and upload the new WASM without creating another contract instance**:
    ```bash
    cd contracts
-   cargo build --target wasm32v1-none --release
+   stellar contract build
    stellar contract upload \
      --wasm target/wasm32v1-none/release/acredia_stellar.wasm \
      --source admin \
