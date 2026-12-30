@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConsolePage } from '@/components/console/ConsoleShell';
+import { RecordAuthorizationForm } from '@/components/admin/RecordAuthorizationForm';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -323,6 +324,13 @@ function InstitutionDetailContent() {
                                 )}
                             </DetailRow>
                         </div>
+
+                        {institution.walletAddress && !institution.verified && (
+                            <RecordAuthorizationForm
+                                walletAddress={institution.walletAddress}
+                                onRecorded={load}
+                            />
+                        )}
                     </Card>
 
                     {/* POC & Account Recovery Management Card */}

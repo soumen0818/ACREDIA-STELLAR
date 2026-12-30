@@ -120,7 +120,8 @@ Your own wallet (`GBYIIK…D244`) can replace either signer, for example by sign
 
 For each institution wallet, build `authorize_issuer` with the owner as source,
 sign it with two key holders, and submit. Then record it in the app: Admin →
-Institutions → the institution → authorize, pasting the transaction hash. The
+Institutions → the institution → "Record on-chain authorization", pasting the
+transaction hash (`stellar tx hash --network testnet < signed-2.xdr` prints it). The
 app checks the transaction for an `issuer_authorized` event for that wallet.
 
 Check: `stellar contract invoke --id $NEW_CONTRACT_ID --network testnet --source <any> -- is_authorized_issuer --issuer <wallet>` prints `true`.
