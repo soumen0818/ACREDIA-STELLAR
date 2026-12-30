@@ -214,7 +214,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                     <Skeleton className="h-10 w-full" />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-4">
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="h-24 w-full rounded-lg" />
@@ -311,21 +311,21 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
 
             {/* Stats */}
             <div
-                className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6"
+                className="mb-6 grid grid-cols-3 gap-2 sm:gap-4"
                 role="region"
                 aria-label="Credential statistics"
             >
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Showing</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{total}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{total}</p>
                 </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{page} of {totalPages || 1}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{page} of {totalPages || 1}</p>
                 </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Per page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{PAGE_SIZE}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{PAGE_SIZE}</p>
                 </div>
             </div>
 
@@ -484,10 +484,10 @@ function CredentialCard({
 
     return (
         <div className="border border-border rounded-xl p-5 transition-all hover:border-primary/30 hover:shadow-sm">
-            <div className="flex items-start justify-between">
-                <div className="flex-1 space-y-3">
-                    <div className="flex items-center space-x-3">
-                        <Award className="h-5 w-5 text-primary" />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-3">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Award className="h-5 w-5 shrink-0 text-primary" />
                         <h3 className="font-semibold text-foreground">{metadata.credentialType || 'Credential'}</h3>
                         {credential.revoked ? (
                             <Badge variant="destructive">Revoked</Badge>
@@ -497,16 +497,19 @@ function CredentialCard({
                             <Badge className="border-success/25 bg-success/10 text-success">Active</Badge>
                         )}
                     </div>
-                    <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                        <User className="h-4 w-4" />
-                        <span className="font-medium">Student:</span>
-                        <span>{metadata.studentName || 'Unknown'}</span>
+                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <User className="mt-0.5 h-4 w-4 shrink-0" />
+                        <p className="min-w-0">
+                            <span className="font-medium">Student:</span>{' '}
+                            {metadata.studentName || 'Unknown'}
+                        </p>
                     </div>
-                    <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                        <FileText className="h-4 w-4" />
-                        <span className="font-medium">Degree:</span>
-                        <span>{metadata.degree || 'N/A'}</span>
-                        {metadata.major && <span className="text-muted-foreground">({metadata.major})</span>}
+                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <FileText className="mt-0.5 h-4 w-4 shrink-0" />
+                        <p className="min-w-0">
+                            <span className="font-medium">Degree:</span> {metadata.degree || 'N/A'}
+                            {metadata.major && <> ({metadata.major})</>}
+                        </p>
                     </div>
                     <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
                         {metadata.gpa && <div><span className="font-medium">GPA:</span> {metadata.gpa}</div>}
@@ -534,13 +537,13 @@ function CredentialCard({
                         />
                     )}
                 </div>
-                <div className="flex flex-col space-y-2">
+                <div className="flex shrink-0 flex-row flex-wrap gap-2 sm:flex-col">
                     {blockchainUrl && (
-                        <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
-                            <Button variant="outline" size="sm">
+                        <Button asChild variant="outline" size="sm">
+                            <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
                                 <ExternalLink className="h-4 w-4 mr-1" />Txn
-                            </Button>
-                        </a>
+                            </a>
+                        </Button>
                     )}
                     {!credential.revoked && (
                         <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/8" onClick={() => onRevoke(credential)}>

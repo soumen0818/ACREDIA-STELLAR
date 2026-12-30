@@ -1,4 +1,8 @@
+import type { Metadata } from 'next';
 import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
+
+// Without this the tab and history show the site's generic title for a 404.
+export const metadata: Metadata = { title: 'Page not found' };
 
 export default function NotFound() {
     return (
