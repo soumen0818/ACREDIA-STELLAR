@@ -26,6 +26,10 @@ import type { WalletCapabilities } from './types';
  */
 
 export const WALLET_IDS = {
+    // Freighter was renamed Varial upstream (stellar-wallets-kit 2.8). The kit
+    // now reports `varial`; `freighter` is kept so a choice saved before the
+    // rename is still recognised (see readStoredWalletId in adapter.ts).
+    VARIAL: 'varial',
     FREIGHTER: 'freighter',
     XBULL: 'xbull',
     ALBEDO: 'albedo',

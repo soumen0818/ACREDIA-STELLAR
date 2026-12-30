@@ -55,6 +55,7 @@ const MOBILE_CAPABLE: ReadonlySet<string> = new Set([
 /** Wallets distributed only as desktop browser extensions. */
 const DESKTOP_EXTENSION_ONLY: ReadonlySet<string> = new Set([
     WALLET_IDS.HOT_WALLET,
+    WALLET_IDS.VARIAL,
     WALLET_IDS.FREIGHTER,
     WALLET_IDS.XBULL,
     WALLET_IDS.RABET,

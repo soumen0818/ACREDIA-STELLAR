@@ -45,7 +45,7 @@ let walletConnectFails = false;
 /** Every wallet module the adapter registers, stubbed. */
 function stubWalletModules() {
     const moduleNames: Array<[string, string]> = [
-        ['freighter', 'FreighterModule'],
+        ['varial', 'VarialModule'],
         ['xbull', 'xBullModule'],
         ['albedo', 'AlbedoModule'],
         ['rabet', 'RabetModule'],
@@ -182,9 +182,24 @@ describe('module registration by device', () => {
         await stellarKitAdapter.connect();
 
         const ids = registeredModuleIds();
-        expect(ids).toContain('freighter');
+        // Freighter is now Varial (stellar-wallets-kit 2.8).
+        expect(ids).toContain('varial');
         expect(ids).toContain('albedo');
         expect(ids).toContain('bitget');
+    });
+
+    it('carries a selection saved as Freighter over to Varial', async () => {
+        // Freighter was renamed Varial upstream; a returning user's saved
+        // choice must not be silently forgotten.
+        window.localStorage.setItem('acredia.wallet.selectedId', 'freighter');
+        const { stellarKitAdapter } = await loadAdapter();
+        // listWallets loads the kit without connecting, so nothing but the
+        // migration writes the stored id.
+        await stellarKitAdapter.listWallets();
+        expect(kitMock.init).toHaveBeenCalledWith(
+            expect.objectContaining({ selectedWalletId: 'varial' }),
+        );
+        expect(window.localStorage.getItem('acredia.wallet.selectedId')).toBe('varial');
     });
 
     it('does not register HOT Wallet and clears an obsolete stored selection', async () => {

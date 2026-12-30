@@ -26,12 +26,13 @@ export {
 /**
  * The wallet the browser suite pretends to be.
  *
- * Freighter, because the E2E fixtures predate multi-wallet support and the
- * point of those tests is the credential flow, not wallet selection. What
+ * Varial (formerly Freighter), because the E2E fixtures predate multi-wallet
+ * support and the point of those tests is the credential flow, not wallet
+ * selection. What
  * matters is that it is a *named* wallet with full capabilities, so the
  * capability-gated UI renders its normal path.
  */
-const E2E_WALLET_ID = 'freighter';
+const E2E_WALLET_ID = 'varial';
 const E2E_FALLBACK_ADDRESS = 'GE2ECONNECTEDWALLET000000000000000000000000000000000';
 
 function e2eWallet(address: string): ConnectedWallet {
