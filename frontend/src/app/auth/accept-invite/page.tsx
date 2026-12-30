@@ -87,7 +87,10 @@ function AcceptInviteForm() {
         try {
             const { error: updateError } = await updatePassword(password);
 
-            if (updateError) {
+            // `same_password`: the account already has exactly this password,
+            // e.g. a first attempt set it and then failed or was closed. The
+            // goal is met, so finish the invitation instead of stopping here.
+            if (updateError && updateError.code !== 'same_password') {
                 setError(updateError.message);
                 return;
             }
@@ -134,9 +137,10 @@ function AcceptInviteForm() {
 
     return (
         <AuthShell
-            title="Set up your Acredia account"
-            subtitle="Choose a password to finish activating your institution's account."
+            title={accepted ? 'Your password is set' : 'Set up your Acredia account'}
+            subtitle={accepted ? undefined : 'Choose a password to finish activating your account.'}
             footer={
+                accepted ? undefined : (
                 <p className="text-center text-sm text-muted-foreground">
                     <Link
                         href={`/auth/login?next=${encodeURIComponent(nextRedirect)}`}
@@ -145,6 +149,7 @@ function AcceptInviteForm() {
                         Back to sign in
                     </Link>
                 </p>
+                )
             }
         >
             {checkingSession && (
@@ -259,10 +264,20 @@ function AcceptInviteForm() {
                         className="rounded-lg border border-success/25 bg-success/8 px-4 py-3 text-sm text-success"
                         role="status"
                     >
-                        Your account is active
-                        {acceptance?.institutionName ? ` for ${acceptance.institutionName}` : ''}.
-                        Issuing credentials also needs your institution&apos;s wallet to be
-                        authorized by Acredia, if it isn&apos;t already.
+                        {acceptance?.role === 'student' ? (
+                            <>
+                                Your account is ready. Credentials
+                                {acceptance.institutionName ? ` from ${acceptance.institutionName}` : ''}{' '}
+                                will appear in your dashboard as soon as they are issued.
+                            </>
+                        ) : (
+                            <>
+                                Your account is active
+                                {acceptance?.institutionName ? ` for ${acceptance.institutionName}` : ''}.
+                                Issuing credentials also needs your institution&apos;s wallet to be
+                                authorized by Acredia, if it isn&apos;t already.
+                            </>
+                        )}
                     </div>
                     {acceptance?.role === 'owner' && (
                         // The moment to fix the single point of contact is

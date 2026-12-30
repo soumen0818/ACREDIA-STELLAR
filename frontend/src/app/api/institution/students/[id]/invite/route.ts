@@ -1,4 +1,4 @@
-import { buildConfirmationLink } from '@/lib/authFlow';
+import { generateOnboardingLink } from '@/lib/onboardingLink';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
@@ -169,13 +169,13 @@ export async function POST(
 
         const origin = request.nextUrl.origin || 'http://localhost:3000';
         const redirectTo = `${origin}/auth/confirm?next=/auth/accept-invite`;
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-            type: 'invite',
-            email: student.email,
-            options: { redirectTo },
-        });
-
-        const inviteLink = buildConfirmationLink(redirectTo, 'invite', linkData?.properties?.hashed_token);
+        // The account exists by now, so this is normally a recovery link to the
+        // acceptance page (Supabase refuses invite links for existing accounts).
+        const { link: inviteLink, error: linkError } = await generateOnboardingLink(
+            supabase,
+            student.email,
+            redirectTo,
+        );
 
         if (linkError || !inviteLink) {
             structuredLog('ERROR', 'Student invite link generation failed', requestId, {

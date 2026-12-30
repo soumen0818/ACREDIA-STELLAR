@@ -1,4 +1,4 @@
-import { buildConfirmationLink } from '@/lib/authFlow';
+import { generateOnboardingLink } from '@/lib/onboardingLink';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
@@ -406,7 +406,6 @@ export async function POST(request: NextRequest) {
                 email: normalizedEmail,
                 poc_name: pocName,
                 wallet_address: walletAddress,
-                auth_user_id: authUserId,
                 status: 'pending',
                 verified: false,
                 country: country || null,
@@ -433,8 +432,9 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 5. Link the POC through institution_users so the institution is never
-        //    dependent on a single denormalised column.
+        // 5. Link the POC through institution_users — the only link between a
+        //    user and an institution (institutions.auth_user_id was dropped in
+        //    migration 20261121000000, #308).
         const { error: linkError } = await supabase.from('institution_users').upsert(
             {
                 institution_id: institution.id,
@@ -453,26 +453,33 @@ export async function POST(request: NextRequest) {
         );
 
         if (linkError) {
-            structuredLog('WARN', 'Failed to link the POC to the institution', requestId, {
+            // Without the membership nobody can ever sign in to this institution,
+            // so undo the row rather than leave an unreachable institution behind.
+            structuredLog('ERROR', 'Failed to link the POC to the institution', requestId, {
                 error: linkError,
                 institutionId: institution.id,
             });
+            await supabase.from('institutions').delete().eq('id', institution.id);
+            return NextResponse.json(
+                { success: false, error: 'Failed to link the POC to the institution. Nothing was created; try again.' },
+                { status: 500 },
+            );
         }
 
-        // 6. Single-use invite link. Supabase mails it as well, but an admin
-        //    must never be unable to onboard because of a mail problem, so the
-        //    link is returned for copying too.
+        // 6. Single-use invite link. generateLink() does not send an email: the
+        //    admin copies the link to the POC, so onboarding never depends on mail
+        //    delivery.
         const origin = request.nextUrl.origin || 'http://localhost:3000';
         const redirectTo = `${origin}/auth/confirm?next=/auth/accept-invite`;
 
-        const { data: linkData, error: linkGenerationError } =
-            await supabase.auth.admin.generateLink({
-                type: 'invite',
-                email: normalizedEmail,
-                options: { redirectTo },
-            });
-
-        const inviteLink = buildConfirmationLink(redirectTo, 'invite', linkData?.properties?.hashed_token);
+        // The POC account was created above, so this is normally a recovery
+        // link to the acceptance page (Supabase refuses invite links for
+        // existing accounts).
+        const { link: inviteLink, error: linkGenerationError } = await generateOnboardingLink(
+            supabase,
+            normalizedEmail,
+            redirectTo,
+        );
 
         if (linkGenerationError) {
             structuredLog('WARN', 'Invite link generation failed after provisioning', requestId, {

@@ -41,7 +41,7 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
     const from = (table: string) => {
         tables[table] ??= [];
         const filters: Filter[] = [];
-        let mode: 'select' | 'update' | 'insert' | 'upsert' = 'select';
+        let mode: 'select' | 'update' | 'insert' | 'upsert' | 'delete' = 'select';
         let payload: Row | Row[] | null = null;
         let countOnly = false;
         let limit: number | null = null;
@@ -56,6 +56,11 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
                     ...row,
                 }));
                 tables[table].push(...rows);
+                return { data: rows, error: null, count: null };
+            }
+            if (mode === 'delete') {
+                const rows = matching();
+                tables[table] = tables[table].filter((row) => !rows.includes(row));
                 return { data: rows, error: null, count: null };
             }
             if (mode === 'update') {
@@ -103,6 +108,10 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
             upsert: (rows: Row | Row[]) => {
                 mode = 'upsert';
                 payload = rows;
+                return builder;
+            },
+            delete: () => {
+                mode = 'delete';
                 return builder;
             },
             update: (values: Row) => {

@@ -21,6 +21,104 @@ interface MembershipRow {
     invite_expires_at: string | null;
 }
 
+interface StudentRow {
+    id: string;
+    institution_id: string | null;
+    status: string;
+    invite_expires_at: string | null;
+}
+
+/**
+ * Marks the caller's invited roster entries as accepted. Returns null when the
+ * caller is not on any roster, so the institution path can answer instead.
+ */
+async function acceptStudentInvites(
+    supabase: ReturnType<typeof getServiceRoleClient>,
+    userId: string,
+    now: Date,
+    requestId: string,
+): Promise<NextResponse | null> {
+    const { data, error } = await supabase
+        .from('students')
+        .select('id, institution_id, status, invite_expires_at')
+        .eq('auth_user_id', userId);
+
+    if (error) {
+        structuredLog('ERROR', 'Failed to load student records for invite acceptance', requestId, {
+            error,
+        });
+        return NextResponse.json(
+            { success: false, error: 'Failed to complete onboarding' },
+            { status: 500 },
+        );
+    }
+
+    const rows = (data ?? []) as StudentRow[];
+    if (rows.length === 0) return null;
+
+    const invited = rows.filter((row) => row.status === 'invited');
+    const acceptable = invited.filter((row) => !isInviteExpired(row.invite_expires_at, now));
+    const active = rows.filter((row) => row.status === 'active');
+
+    if (acceptable.length === 0 && active.length === 0) {
+        if (invited.length > 0) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'invite_expired',
+                    error: 'This invitation has expired. Ask your institution to send you a new one.',
+                },
+                { status: 410 },
+            );
+        }
+        return NextResponse.json(
+            {
+                success: false,
+                code: 'student_deactivated',
+                error: 'Your institution has deactivated your student record. Contact them if this is a mistake.',
+            },
+            { status: 403 },
+        );
+    }
+
+    if (acceptable.length > 0) {
+        const { error: updateError } = await supabase
+            .from('students')
+            .update({ status: 'active', invite_accepted_at: now.toISOString() })
+            .in(
+                'id',
+                acceptable.map((row) => row.id),
+            )
+            .eq('status', 'invited');
+
+        if (updateError) {
+            structuredLog('ERROR', 'Failed to activate the student record', requestId, {
+                error: updateError,
+            });
+            return NextResponse.json(
+                { success: false, error: 'Failed to complete onboarding' },
+                { status: 500 },
+            );
+        }
+    }
+
+    const institutionId = (acceptable[0] ?? active[0]).institution_id;
+    const { data: institution } = institutionId
+        ? await supabase.from('institutions').select('id, name').eq('id', institutionId).maybeSingle()
+        : { data: null };
+
+    structuredLog('INFO', 'Student accepted their invite', requestId, { userId });
+
+    return NextResponse.json({
+        success: true,
+        alreadyAccepted: acceptable.length === 0,
+        institution: institution
+            ? { id: institution.id as string, name: (institution.name as string) ?? null }
+            : null,
+        role: 'student',
+    });
+}
+
 /**
  * Activates the caller's pending institution membership, once they have
  * followed their invite link and set their own password.
@@ -71,6 +169,19 @@ export async function POST(request: NextRequest) {
         }
 
         const memberships = (membershipRows ?? []) as MembershipRow[];
+
+        // Students are invited from an institution's roster with the same kind
+        // of link. They have no institution membership; their invite lives on
+        // their `students` row(s).
+        if (memberships.length === 0) {
+            const studentResponse = await acceptStudentInvites(
+                supabase,
+                authCheck.userId,
+                now,
+                requestId,
+            );
+            if (studentResponse) return studentResponse;
+        }
         const pending = memberships.filter((row) => row.status === 'invited');
         const acceptable = pending.filter((row) => !isInviteExpired(row.invite_expires_at, now));
 

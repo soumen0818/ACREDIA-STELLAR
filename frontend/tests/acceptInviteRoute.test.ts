@@ -138,4 +138,69 @@ describe('POST /api/auth/accept-invite', () => {
         signIn('nobody');
         expect((await call()).status).toBe(404);
     });
+
+    describe('students invited from a roster', () => {
+        // Student invites land on the same acceptance page. Before, the route
+        // only knew institution members, so every student got "No institution
+        // is linked to this account" and their roster entry stayed "invited".
+        const studentRow = (over: Record<string, unknown> = {}) => ({
+            id: fakeId(),
+            institution_id: INST,
+            auth_user_id: 'maya',
+            status: 'invited',
+            invite_expires_at: future(),
+            invite_accepted_at: null,
+            ...over,
+        });
+
+        it('activates the roster entry and answers as a student', async () => {
+            const row = studentRow();
+            tables.students = [row];
+            signIn('maya');
+
+            const response = await call();
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toMatchObject({
+                success: true,
+                alreadyAccepted: false,
+                role: 'student',
+                institution: { id: INST, name: 'University of Test' },
+            });
+            expect(row.status).toBe('active');
+            expect(row.invite_accepted_at).toEqual(expect.any(String));
+        });
+
+        it('treats a repeat call as already accepted', async () => {
+            tables.students = [studentRow({ status: 'active' })];
+            signIn('maya');
+            expect(await (await call()).json()).toMatchObject({ alreadyAccepted: true, role: 'student' });
+        });
+
+        it('refuses an expired student invite and leaves it pending', async () => {
+            const row = studentRow({ invite_expires_at: past() });
+            tables.students = [row];
+            signIn('maya');
+
+            const response = await call();
+
+            expect(response.status).toBe(410);
+            expect(row.status).toBe('invited');
+        });
+
+        it('does not reactivate a deactivated student', async () => {
+            const row = studentRow({ status: 'deactivated' });
+            tables.students = [row];
+            signIn('maya');
+
+            expect((await call()).status).toBe(403);
+            expect(row.status).toBe('deactivated');
+        });
+
+        it('leaves institution members on the institution path', async () => {
+            tables.students = [studentRow({ auth_user_id: 'poc' })];
+            signIn('poc');
+            expect(await (await call()).json()).toMatchObject({ role: 'owner' });
+        });
+    });
 });
