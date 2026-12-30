@@ -11,6 +11,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { CheckCircle2, FileText, Plus, Upload, X } from 'lucide-react';
+import type { RosterStudentSummary } from '@/lib/issueRosterLink';
+import { RosterStudentPicker } from './RosterStudentPicker';
 
 interface Subject {
     id: string;
@@ -41,6 +43,9 @@ interface CredentialUploadFormSectionsProps {
     selectedFile: File | null;
     previewUrl: string | null;
     handleFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+    rosterStudent: RosterStudentSummary | null;
+    onPickStudent: (student: RosterStudentSummary) => void;
+    onClearStudent: () => void;
 }
 
 export function CredentialUploadFormSections({
@@ -54,11 +59,24 @@ export function CredentialUploadFormSections({
     selectedFile,
     previewUrl,
     handleFileChange,
+    rosterStudent,
+    onPickStudent,
+    onClearStudent,
 }: CredentialUploadFormSectionsProps) {
+    // Details that came from the roster are shown, not edited here: changing
+    // them belongs on the Students page, and a wallet that differs from the
+    // roster entry would leave the credential linked to nobody.
+    const fromRoster = rosterStudent !== null;
+    const walletFromRoster = Boolean(rosterStudent?.walletAddress);
     return (
         <>
             <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-foreground">Student Information</h3>
+                <RosterStudentPicker
+                    selected={rosterStudent}
+                    onSelect={onPickStudent}
+                    onClear={onClearStudent}
+                />
                 <div>
                     <Label htmlFor="studentName">Student Name *</Label>
                     <Input
@@ -66,6 +84,7 @@ export function CredentialUploadFormSections({
                         placeholder="John Doe"
                         value={formData.studentName}
                         onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
+                        readOnly={fromRoster}
                         required
                     />
                 </div>
@@ -76,17 +95,27 @@ export function CredentialUploadFormSections({
                         placeholder="G…"
                         value={formData.studentWallet}
                         onChange={(e) => setFormData({ ...formData, studentWallet: e.target.value })}
+                        readOnly={walletFromRoster}
+                        aria-describedby={fromRoster ? 'studentWallet-hint' : undefined}
                         required
                     />
+                    {fromRoster && (
+                        <p id="studentWallet-hint" className="mt-1 text-xs text-muted-foreground">
+                            {walletFromRoster
+                                ? 'From the roster. To change it, edit the student on the Students page.'
+                                : 'No wallet on file for this student. The address you enter is saved to their roster record when you issue.'}
+                        </p>
+                    )}
                 </div>
                 <div>
-                    <Label htmlFor="studentEmail">Student Email (Optional)</Label>
+                    <Label htmlFor="studentEmail">Student Email {fromRoster ? '' : '(needed to add them to your roster)'}</Label>
                     <Input
                         id="studentEmail"
                         type="email"
                         placeholder="student@example.com"
                         value={formData.studentEmail}
                         onChange={(e) => setFormData({ ...formData, studentEmail: e.target.value })}
+                        readOnly={fromRoster}
                     />
                 </div>
             </div>

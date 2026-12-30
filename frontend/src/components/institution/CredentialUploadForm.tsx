@@ -26,6 +26,13 @@ import { captureException } from '@/lib/debug';
 import { CredentialUploadFormSections } from '@/components/institution/credential-upload/CredentialUploadFormSections';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { getExplorerTxUrl } from '@/lib/stellar';
+import { api } from '@/lib/client/apiClient';
+import {
+    blocksIssue,
+    planRosterLink,
+    type RosterLinkPlan,
+    type RosterStudentSummary,
+} from '@/lib/issueRosterLink';
 
 interface Subject {
     id: string;
@@ -62,6 +69,11 @@ export function CredentialUploadForm({
     // Issued on Stellar but not saved in Acredia; blocks new submissions
     // until "Retry saving" succeeds (#380).
     const [unsaved, setUnsaved] = useState<CredentialSaveError | null>(null);
+    // Who on the roster this credential is for, and what issuing does about it.
+    const [rosterStudent, setRosterStudent] = useState<RosterStudentSummary | null>(null);
+    const [rosterPlan, setRosterPlan] = useState<RosterLinkPlan | null>(null);
+    const [addToRoster, setAddToRoster] = useState(true);
+    const [checkingRoster, setCheckingRoster] = useState(false);
 
     const [formData, setFormData] = useState({
         studentName: '',
@@ -181,6 +193,72 @@ export function CredentialUploadForm({
         toast.success('File selected successfully');
     };
 
+    const pickStudent = (student: RosterStudentSummary) => {
+        setRosterStudent(student);
+        setFormData((current) => ({
+            ...current,
+            studentName: student.name,
+            studentEmail: student.email,
+            studentWallet: student.walletAddress ?? '',
+        }));
+    };
+
+    const clearStudent = () => {
+        setRosterStudent(null);
+        setFormData((current) => ({
+            ...current,
+            studentName: '',
+            studentEmail: '',
+            studentWallet: '',
+        }));
+    };
+
+    /** Works out how the credential will be tied to the roster (see issueRosterLink). */
+    const resolveRosterPlan = async (): Promise<RosterLinkPlan> => {
+        const wallet = formData.studentWallet.trim();
+        let walletMatch: RosterStudentSummary | null = null;
+        if (!rosterStudent) {
+            const data = await api.get<{ students: RosterStudentSummary[] }>(
+                '/api/institution/students',
+                { search: wallet },
+            );
+            walletMatch = data.students.find((student) => student.walletAddress === wallet) ?? null;
+        }
+        return planRosterLink({
+            picked: rosterStudent,
+            walletMatch,
+            name: formData.studentName,
+            email: formData.studentEmail,
+            wallet,
+        });
+    };
+
+    /**
+     * Puts the roster in the state the plan describes, before anything is
+     * signed: the confirm step links the credential to the roster entry that
+     * holds its wallet, so that entry has to exist first.
+     */
+    const applyRosterPlan = async (plan: RosterLinkPlan) => {
+        if (plan.kind === 'save-wallet') {
+            await api.patch(`/api/institution/students/${plan.student.id}`, {
+                walletAddress: plan.wallet,
+            });
+            setRosterStudent({ ...plan.student, walletAddress: plan.wallet });
+        } else if (plan.kind === 'add' && addToRoster) {
+            const result = await api.post<{
+                rejected: Array<{ email: string; error: string }>;
+            }>('/api/institution/students', {
+                students: [{ name: plan.name, email: plan.email, walletAddress: plan.wallet }],
+            });
+            if (result.rejected?.length) {
+                throw new Error(
+                    `Could not add the student to your roster: ${result.rejected[0].error} ` +
+                        'Find them with the roster search instead.',
+                );
+            }
+        }
+    };
+
     const resetForm = () => {
         setFormData({
             studentName: '',
@@ -200,6 +278,9 @@ export function CredentialUploadForm({
         setProgressStep(null);
         setTxHash(null);
         setUnsaved(null);
+        setRosterStudent(null);
+        setRosterPlan(null);
+        setAddToRoster(true);
     };
 
     const handleRetrySave = async () => {
@@ -241,6 +322,19 @@ export function CredentialUploadForm({
             return;
         }
 
+        setCheckingRoster(true);
+        try {
+            setRosterPlan(await resolveRosterPlan());
+            setAddToRoster(true);
+        } catch (error: unknown) {
+            toast.error(
+                `Could not check your roster: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return;
+        } finally {
+            setCheckingRoster(false);
+        }
+
         setReviewOpen(true);
     };
 
@@ -266,11 +360,28 @@ export function CredentialUploadForm({
             return;
         }
 
+        if (!rosterPlan || blocksIssue(rosterPlan)) {
+            setReviewOpen(false);
+            return;
+        }
+
         setReviewOpen(false);
         setIsSubmitting(true);
         setProgressStep('validate');
 
         try {
+            try {
+                await applyRosterPlan(rosterPlan);
+            } catch (error: unknown) {
+                // Nothing has been signed yet, so this is an input problem to
+                // fix, not a failed issuance.
+                toast.error(error instanceof Error ? error.message : String(error), {
+                    id: 'issue-credential',
+                });
+                setProgressStep(null);
+                return;
+            }
+
             const activeSubjects = getActiveSubjects();
             const credentialData: CredentialData = {
                 studentName: formData.studentName.trim(),
@@ -351,6 +462,9 @@ export function CredentialUploadForm({
                     selectedFile={selectedFile}
                     previewUrl={previewUrl}
                     handleFileChange={handleFileChange}
+                    rosterStudent={rosterStudent}
+                    onPickStudent={pickStudent}
+                    onClearStudent={clearStudent}
                 />
 
                 {/* Submit Button */}
@@ -429,10 +543,15 @@ export function CredentialUploadForm({
                     )}
                     <Button
                         type="submit"
-                        disabled={isSubmitting || !selectedFile || unsaved !== null}
+                        disabled={isSubmitting || checkingRoster || !selectedFile || unsaved !== null}
                         className="w-full "
                     >
-                        {isSubmitting ? (
+                        {checkingRoster ? (
+                            <>
+                                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                                Checking roster...
+                            </>
+                        ) : isSubmitting ? (
                             <>
                                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                                 Issuing Credential...
@@ -506,6 +625,13 @@ export function CredentialUploadForm({
                                 {getActiveSubjects().length}
                             </p>
                         </div>
+                        {rosterPlan && (
+                            <RosterPlanNotice
+                                plan={rosterPlan}
+                                addToRoster={addToRoster}
+                                onAddToRosterChange={setAddToRoster}
+                            />
+                        )}
                     </div>
 
                     <DialogFooter>
@@ -520,7 +646,7 @@ export function CredentialUploadForm({
                         <Button
                             type="button"
                             onClick={handleConfirmIssue}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !rosterPlan || blocksIssue(rosterPlan)}
                             className=""
                         >
                             {isSubmitting ? (
@@ -536,5 +662,84 @@ export function CredentialUploadForm({
                 </DialogContent>
             </Dialog>
         </Card>
+    );
+}
+
+/** What issuing will do about the roster, shown before the wallet signs. */
+function RosterPlanNotice({
+    plan,
+    addToRoster,
+    onAddToRosterChange,
+}: {
+    plan: RosterLinkPlan;
+    addToRoster: boolean;
+    onAddToRosterChange: (value: boolean) => void;
+}) {
+    if (plan.kind === 'linked') {
+        return (
+            <div className="rounded-lg border border-success/25 bg-success/8 p-3" data-roster-plan="linked">
+                <p className="text-foreground">
+                    Linked to <strong>{plan.student.name}</strong> on your roster. It will appear on
+                    their dashboard.
+                </p>
+            </div>
+        );
+    }
+    if (plan.kind === 'save-wallet') {
+        return (
+            <div className="rounded-lg border border-info/25 bg-info/8 p-3" data-roster-plan="save-wallet">
+                <p className="text-foreground">
+                    This wallet will be saved to <strong>{plan.student.name}</strong>&apos;s roster
+                    record, so the credential appears on their dashboard.
+                </p>
+            </div>
+        );
+    }
+    if (plan.kind === 'wallet-mismatch') {
+        return (
+            <div className="rounded-lg border border-destructive/25 bg-destructive/8 p-3" data-roster-plan="wallet-mismatch">
+                <p className="text-destructive">
+                    This wallet is not the one on file for {plan.student.name}. Issue to the wallet on
+                    their roster record, or update it on the Students page first.
+                </p>
+            </div>
+        );
+    }
+    if (plan.kind === 'add') {
+        return (
+            <div className="space-y-2 rounded-lg border border-warning/25 bg-warning/8 p-3" data-roster-plan="add">
+                <p className="text-foreground">
+                    <strong>{plan.name}</strong> is not on your roster.
+                </p>
+                <label className="flex items-start gap-2 text-foreground">
+                    <input
+                        id="addToRoster"
+                        type="checkbox"
+                        className="mt-1"
+                        checked={addToRoster}
+                        onChange={(e) => onAddToRosterChange(e.target.checked)}
+                    />
+                    <span>
+                        Add them to the roster ({plan.email}) so the credential appears on their
+                        dashboard. You can send their invite from the Students page.
+                    </span>
+                </label>
+                {!addToRoster && (
+                    <p className="text-xs text-muted-foreground">
+                        Without a roster record the credential stays verifiable, but it appears on no
+                        student&apos;s dashboard.
+                    </p>
+                )}
+            </div>
+        );
+    }
+    return (
+        <div className="rounded-lg border border-warning/25 bg-warning/8 p-3" data-roster-plan="cannot-add">
+            <p className="text-foreground">
+                This student is not on your roster, and there is no email to add them with. The
+                credential stays verifiable but appears on no student&apos;s dashboard. Go back and add
+                their email to put them on the roster.
+            </p>
+        </div>
     );
 }

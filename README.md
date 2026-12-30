@@ -612,7 +612,7 @@ sequenceDiagram
 #### For Institutions (Issuing Credentials)
 
 1. **Connect Wallet**: Institution connects authorized wallet (Stellar account)
-2. **Enter Student Details**: Name, wallet address, credential type
+2. **Choose the Student**: Pick them from the roster (name, email and wallet fill in), or enter them and add them to the roster at review
 3. **Add Academic Data**: Degree, major, GPA, issue date
 4. **Add Subject Marks**: Subject name, marks obtained, maximum marks, grade
 5. **Store Privately**: The document goes to private storage and its SHA-256 into the credential
@@ -982,7 +982,10 @@ that is the separate, owner-signed step below.
 
 1. Login with your provisioned institution account
 2. Go to Dashboard > Issue Credential tab
-3. Fill in student details:
+3. Find the student with **Find a student on your roster**. Their name, email and
+   wallet fill in, and the credential is linked to their dashboard. Not on the
+   roster yet? Fill in the fields yourself, including their email; the review
+   step offers to add them to the roster before you sign.
    - Student Name
    - Student Wallet Address
    - Credential Type (Degree, Certificate, etc.)
@@ -993,7 +996,7 @@ that is the separate, owner-signed step below.
    - Marks Obtained
    - Maximum Marks
    - Grade (optional)
-5. Click "Issue Credential"
+5. Click "Issue Credential" and check the review, including what happens to the roster
 6. Confirm wallet transaction
 7. Wait for confirmation
 8. The credential is recorded on-chain against the student's wallet, and the student can share it from their dashboard
