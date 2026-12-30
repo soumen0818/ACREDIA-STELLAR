@@ -275,7 +275,9 @@ export default function PrivacyPolicyPage() {
                                 <strong className="text-foreground">Erasure</strong> — students can delete their
                                 account via Dashboard → Settings → Delete my account; institution staff and
                                 administrators can request removal by emailing us. Deletion removes your personal user
-                                account, profile, and personal preferences. Academic credentials previously issued to students are retained
+                                account, profile, and personal preferences. The student record your institution keeps on its
+                                roster (name, email and student reference) is not deleted with your account; ask your
+                                institution to correct or remove it. Academic credentials previously issued to students are retained
                                 under Art. 17(3)(b) and (d) as records belonging to the recipient data subjects, and
                                 on-chain cryptographic hashes are permanent non-PII records (see §7).
                             </li>
