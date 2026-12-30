@@ -26,6 +26,15 @@ async function mockSupabase(page: Page) {
         return route.fulfill({ status: 400, json: { message: 'Unexpected test auth request' } });
     });
     await page.route('**/rest/v1/profiles?*', (route) => route.fulfill({ json: { role: 'student' } }));
+    // The student dashboard calls these on mount. Unmocked, the server rejects
+    // the fixture token (it cannot be validated against a real Supabase), the
+    // API client answers the 401 with a refresh, the mocked refresh fails, and
+    // supabase-js signs out — clearing the very cookie this spec asserts on,
+    // a few hundred milliseconds after sign-in.
+    await page.route('**/api/student/provision', (route) => route.fulfill({ json: { success: true } }));
+    await page.route('**/api/student/credentials?*', (route) =>
+        route.fulfill({ json: { success: true, credentials: [], total: 0, totalPages: 0 } }),
+    );
     return session;
 }
 
