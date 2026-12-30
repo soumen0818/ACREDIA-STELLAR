@@ -57,6 +57,9 @@ describe('GET /api/issuers — route handler', async () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        // The registry is read server-side with the service role (see
+        // src/lib/issuerRegistry.ts); no RLS policy admits anonymous reads.
+        vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-key');
     });
 
     it('returns 200 with issuer list when Supabase succeeds', async () => {

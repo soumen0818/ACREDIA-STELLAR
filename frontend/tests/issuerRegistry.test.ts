@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * src/lib/issuerRegistry.ts: the public issuer registry, shared by
@@ -40,6 +40,11 @@ beforeEach(() => {
     vi.mocked(createClient).mockReset();
     captureException.mockReset();
     config.supabase = { url: 'https://test.supabase.co', anonKey: 'test-anon-key' };
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-key');
+});
+
+afterEach(() => {
+    vi.unstubAllEnvs();
 });
 
 describe('fetchVerifiedIssuers', () => {
@@ -99,6 +104,19 @@ describe('loadVerifiedIssuersForPage', () => {
 
         expect(await loadVerifiedIssuersForPage()).toBeNull();
         expect(captureException).toHaveBeenCalledOnce();
+    });
+
+    it('reads with the server key: no RLS policy admits anonymous reads of institutions', async () => {
+        // With the anon key the registry was silently empty in every environment.
+        vi.mocked(createClient).mockReturnValue(client({ data: [ROW], error: null }).client as never);
+        await loadVerifiedIssuersForPage();
+        expect(vi.mocked(createClient).mock.calls[0][1]).toBe('test-service-key');
+    });
+
+    it('returns null without the server key', async () => {
+        vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+        expect(await loadVerifiedIssuersForPage()).toBeNull();
+        expect(createClient).not.toHaveBeenCalled();
     });
 
     it('returns null without Supabase configuration', async () => {

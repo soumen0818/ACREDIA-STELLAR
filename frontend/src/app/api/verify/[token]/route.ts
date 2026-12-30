@@ -3,7 +3,7 @@ import { getServiceRoleClient } from '@/lib/serverAuth';
 import { ContractConfigurationError, BlockchainUnavailableError } from '@/lib/contractReads';
 import { unixSecondsToIso } from '@/lib/credentialStatus';
 import { freshnessFields, readOnChainStatus } from '@/lib/onChainStatus';
-import { enforceRateLimit, getRateLimiterMode } from '@/lib/rateLimit';
+import { enforceRateLimit, isRateLimiterConfigured } from '@/lib/rateLimit';
 import {
     writeVerificationAuditLog,
     type VerificationResultType,
@@ -202,7 +202,7 @@ export async function GET(
         // This endpoint is the most exposed to abuse (it burns RPC quota).
         if (
             process.env.NODE_ENV === 'production' &&
-            getRateLimiterMode() === 'in-memory-unconfigured'
+            !isRateLimiterConfigured()
         ) {
             await logVerificationAttempt(supabase, request, token, 'server_error', 500, {
                 errorCategory: 'rate_limiter_unconfigured',

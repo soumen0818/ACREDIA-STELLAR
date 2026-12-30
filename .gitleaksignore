@@ -1,0 +1,13 @@
+# Gitleaks findings reviewed and accepted (fingerprint = commit:file:rule:line).
+# Only historical commits are listed; anything new still fails the scan.
+
+# Test fixture value for VERIFICATION_LOG_HASH_SECRET, not a real secret.
+f0d9fe8628869b335518c5977cfa70c760056cd4:frontend/tests/notificationsUnsubscribeRoute.test.ts:acredia-verification-hash-secret:78
+
+# Reads SUPABASE_SERVICE_ROLE_KEY from process.env; no key value in the line.
+a22fa74548258b64e8ab34273407bab2243ac8b2:frontend/scripts/emailWorker.ts:acredia-supabase-service-role:15
+
+# Old NFT.Storage API token that was hard-coded as a fallback. The token has been
+# revoked (NFT.Storage Classic uploads were also shut down) and the IPFS code was
+# removed in October 2026. Accepted instead of rewriting public history.
+821877d77a9d7426f4a2ab1e1d186cb7be6f56ae:frontend/src/lib/ipfs.ts:jwt:41

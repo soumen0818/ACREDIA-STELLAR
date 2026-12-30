@@ -136,6 +136,40 @@ describe('checkSameOrigin', () => {
         ).toEqual({ ok: true });
     });
 
+    it('accepts the browser-visible Host origin when Next reports a different hostname', () => {
+        // `next dev` binds to localhost, so nextUrl says localhost while a browser
+        // on 127.0.0.1 sends Origin/Host 127.0.0.1. The Host header is set by the
+        // victim's browser to the app itself, so it cannot be steered by a
+        // cross-site page and is a safe second source of the app's own origin.
+        expect(
+            checkSameOrigin(
+                makeRequest(
+                    'POST',
+                    {
+                        origin: 'http://127.0.0.1:3298',
+                        host: '127.0.0.1:3298',
+                        'sec-fetch-site': 'same-origin',
+                    },
+                    'http://localhost:3298/api/protected',
+                ),
+            ),
+        ).toEqual({ ok: true });
+
+        // The Host origin keeps the request's scheme: http Origin vs https app fails.
+        expect(
+            checkSameOrigin(
+                makeRequest('POST', { origin: 'http://acredia.test', host: 'acredia.test' }),
+            ),
+        ).toMatchObject({ ok: false, status: 403 });
+
+        // A Host header never admits an unrelated Origin.
+        expect(
+            checkSameOrigin(
+                makeRequest('POST', { origin: 'https://evil.example', host: 'acredia.test' }),
+            ),
+        ).toMatchObject({ ok: false, status: 403 });
+    });
+
     it('accepts the configured NEXT_PUBLIC_SITE_URL origin behind a proxy', () => {
         process.env.NEXT_PUBLIC_SITE_URL = 'https://app.acredia.org';
 
