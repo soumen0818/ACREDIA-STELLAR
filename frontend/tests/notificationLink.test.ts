@@ -97,3 +97,21 @@ describe('credential notification links', () => {
         expect(existsSync(join(process.cwd(), 'src/app/verify/[token]'))).toBe(false);
     });
 });
+
+describe('notification for a student with no known email', () => {
+    beforeEach(() => {
+        resetRateLimitStore();
+        state.jobInsert.mockReset();
+        state.credential = { id: 'c1', token_id: '7', share_token: SHARE, students: null, metadata: { credentialData: {} } };
+    });
+
+    it('skips the email without reporting an error', async () => {
+        // A batch row for someone not on the roster used to answer 400, which
+        // the console logged as a FATAL exception for every such credential.
+        const response = await notify('issued');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ success: true, sent: false, reason: 'no_student_email' });
+        expect(state.jobInsert).not.toHaveBeenCalled();
+    });
+});
+

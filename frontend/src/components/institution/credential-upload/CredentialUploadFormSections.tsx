@@ -73,7 +73,7 @@ export function CredentialUploadFormSections({
                     <Label htmlFor="studentWallet">Student Wallet Address *</Label>
                     <Input
                         id="studentWallet"
-                        placeholder="0x..."
+                        placeholder="G…"
                         value={formData.studentWallet}
                         onChange={(e) => setFormData({ ...formData, studentWallet: e.target.value })}
                         required
