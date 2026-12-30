@@ -635,7 +635,7 @@ cd ../contracts
 # Install the WASM32 build target (one-time setup)
 rustup target add wasm32v1-none
 # Install Stellar CLI if not already installed
-cargo install --locked stellar-cli
+cargo install --locked stellar-cli  # v30+ (soroban-sdk 30 requires it to build)
 ```
 
 ### Configuration
@@ -736,7 +736,7 @@ stellar keys address deployer
 cd contracts
 
 # Step 1: Build the WASM binary
-cargo build --target wasm32v1-none --release
+stellar contract build
 
 # Step 2: Deploy to Stellar Testnet
 stellar contract deploy \
@@ -1181,7 +1181,7 @@ cd contracts
 cargo test
 
 # Build WASM
-cargo build --target wasm32v1-none --release
+stellar contract build
 
 # Frontend tests (if configured)
 cd frontend

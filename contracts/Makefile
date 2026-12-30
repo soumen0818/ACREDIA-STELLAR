@@ -20,7 +20,7 @@ format:
 
 # Build the smart contract and optimize for WASM
 build: setup
-	cargo build --target wasm32v1-none --release
+	stellar contract build
 	stellar contract optimize --wasm $(WASM_PATH)
 	@echo "Build successful! Optimized WASM located at $(WASM_PATH)"
 
