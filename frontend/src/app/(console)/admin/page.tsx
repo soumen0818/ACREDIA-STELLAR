@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { debugLog, captureException } from '@/lib/debug';
-import { adminFetch } from '@/lib/adminApi';
+import { api } from '@/lib/client/apiClient';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { useContractOwner } from '@/hooks/useContractOwner';
 
@@ -119,7 +119,7 @@ function AdminDashboardContent() {
                 setLoadingStats(true);
             }
 
-            const data = await adminFetch<{ stats: AdminStats }>('/api/admin/stats');
+            const data = await api.get<{ stats: AdminStats }>('/api/admin/stats');
             setStats(data.stats);
             debugLog('Admin statistics loaded.');
         } catch (error) {

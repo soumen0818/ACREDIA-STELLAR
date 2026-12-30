@@ -16,6 +16,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { api } from '@/lib/client/apiClient';
 import { cn } from '@/lib/utils';
 import {
     CONTINUITY_LABELS,
@@ -26,8 +27,6 @@ import type { InstitutionMemberView } from '@/lib/institutionMembers';
 import type { MemberRole } from '@/lib/institutionMembership';
 import {
     notifyTeamChanged,
-    TeamApiError,
-    teamFetch,
     useInstitutionTeam,
 } from '@/hooks/useInstitutionTeam';
 
@@ -182,10 +181,7 @@ export function TeamManager() {
         setInviteError('');
         setInviting(true);
         try {
-            const result = await teamFetch<{ message: string }>('/api/institution/members', {
-                method: 'POST',
-                body: JSON.stringify(invite),
-            });
+            const result = await api.post<{ message: string }>('/api/institution/members', invite);
             toast.success(result.message);
             setInviteOpen(false);
             notifyTeamChanged();
@@ -199,10 +195,7 @@ export function TeamManager() {
     const resend = async (member: InstitutionMemberView) => {
         setResendingId(member.id);
         try {
-            const result = await teamFetch<{ message: string }>(
-                `/api/institution/members/${member.id}/resend`,
-                { method: 'POST' },
-            );
+            const result = await api.post<{ message: string }>(`/api/institution/members/${member.id}/resend`);
             toast.success(result.message);
             notifyTeamChanged();
         } catch (err) {
@@ -218,7 +211,7 @@ export function TeamManager() {
         setWorking(true);
         try {
             if (pending.kind === 'remove') {
-                await teamFetch(`/api/institution/members/${pending.member.id}`, { method: 'DELETE' });
+                await api.delete(`/api/institution/members/${pending.member.id}`);
                 toast.success(
                     pending.member.isYou
                         ? 'You left the team.'
@@ -227,10 +220,7 @@ export function TeamManager() {
                           : 'Invitation withdrawn.',
                 );
             } else {
-                await teamFetch(`/api/institution/members/${pending.member.id}`, {
-                    method: 'PATCH',
-                    body: JSON.stringify({ role: pending.role }),
-                });
+                await api.patch(`/api/institution/members/${pending.member.id}`, { role: pending.role });
                 toast.success(`Role changed to ${ROLE_LABELS[pending.role]}.`);
             }
             setPending(null);
@@ -241,9 +231,7 @@ export function TeamManager() {
         } catch (err) {
             // The guard's own explanation — e.g. "This is the only owner…" —
             // is the most useful thing to show, so it is shown verbatim.
-            setPendingError(
-                err instanceof TeamApiError || err instanceof Error ? err.message : 'Failed to update the member',
-            );
+            setPendingError(err instanceof Error ? err.message : 'Failed to update the member');
         } finally {
             setWorking(false);
         }

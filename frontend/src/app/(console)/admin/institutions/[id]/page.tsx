@@ -36,10 +36,10 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { api } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 import { CONTINUITY_LABELS, continuityBadgeClass } from '@/lib/institutionContinuity';
 import {
-    adminFetch,
     formatDate,
     statusBadgeClass,
     type AdminAuditLog,
@@ -110,9 +110,7 @@ function InstitutionDetailContent() {
 
         try {
             setLoading(true);
-            const response = await adminFetch<DetailResponse>(
-                `/api/admin/institutions/${institutionId}`,
-            );
+            const response = await api.get<DetailResponse>(`/api/admin/institutions/${institutionId}`);
             setData(response);
             setError('');
         } catch (err) {
@@ -136,16 +134,13 @@ function InstitutionDetailContent() {
             setGeneratingLink(true);
             setCopiedLink(false);
 
-            const result = await adminFetch<{
+            const result = await api.post<{
                 success: boolean;
                 link: string;
                 type: string;
                 expiresInHours: number;
                 message: string;
-            }>(`/api/admin/institutions/${institutionId}/recovery-link`, {
-                method: 'POST',
-                body: JSON.stringify({ type }),
-            });
+            }>(`/api/admin/institutions/${institutionId}/recovery-link`, { type });
 
             setGeneratedLink({
                 url: result.link,
@@ -194,14 +189,11 @@ function InstitutionDetailContent() {
         try {
             setHandoverSubmitting(true);
 
-            const result = await adminFetch<{
+            const result = await api.post<{
                 success: boolean;
                 message: string;
                 inviteLink?: string;
-            }>(`/api/admin/institutions/${institutionId}/poc-handover`, {
-                method: 'POST',
-                body: JSON.stringify(handoverForm),
-            });
+            }>(`/api/admin/institutions/${institutionId}/poc-handover`, handoverForm);
 
             toast.success(result.message || 'POC handover completed successfully');
             setHandoverOpen(false);

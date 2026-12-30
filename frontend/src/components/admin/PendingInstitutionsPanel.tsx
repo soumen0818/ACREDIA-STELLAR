@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { adminFetch, type AdminInstitutionSummary } from '@/lib/adminApi';
+import type { AdminInstitutionSummary } from '@/lib/adminApi';
+import { api } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 
 /**
@@ -27,7 +28,7 @@ export function PendingInstitutionsPanel({ refreshToken }: { refreshToken?: numb
 
         const load = async () => {
             try {
-                const data = await adminFetch<{ institutions: AdminInstitutionSummary[] }>(
+                const data = await api.get<{ institutions: AdminInstitutionSummary[] }>(
                     '/api/admin/institutions',
                 );
                 if (cancelled) return;

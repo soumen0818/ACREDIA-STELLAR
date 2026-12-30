@@ -58,29 +58,6 @@ export interface AdminInstitutionCredential {
     degree: string | null;
 }
 
-/**
- * Calls an admin API route; the Supabase session cookie carries auth.
- *
- * Admin routes are protected server-side (session + email allowlist + role), so
- * this only forwards credentials — it never decides access on its own.
- */
-export async function adminFetch<T>(path: string, options?: RequestInit): Promise<T> {
-    const headers = new Headers(options?.headers);
-    if (options?.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-    }
-
-    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
-
-    const payload = await response.json().catch(() => null);
-
-    if (!response.ok || !payload?.success) {
-        throw new Error(payload?.error || 'Request failed');
-    }
-
-    return payload as T;
-}
-
 export function formatDate(value: string | null): string {
     if (!value) return '—';
     const date = new Date(value);
