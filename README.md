@@ -14,11 +14,11 @@ account.
 [![License: MIT](https://img.shields.io/badge/license-MIT-0b5c61)](LICENSE)
 ![Network: Stellar testnet](https://img.shields.io/badge/network-Stellar_testnet-b45309)
 
-[**Live app**](https://acredia-stellar.vercel.app/) · [Why Stellar](#why-stellar) · [Contract on testnet](#smart-contract) · [How to run](#how-to-run) · [Screenshots](#screenshots) · [How it works](#how-it-works)
+[**Live app**](https://acredia-stellar.vercel.app/) · [**Watch the demo**](https://youtu.be/BJmXWwhXgSQ) · [Why Stellar](#why-stellar) · [Contract on testnet](#smart-contract) · [How to run](#how-to-run) · [Screenshots](#screenshots) · [How it works](#how-it-works)
 
-<img src="docs/media/demo-preview.webp" alt="Scenes of the demo: the landing page, an admin adds an institution, the institution issues a credential and signs it in a wallet, the student shares it, an employer verifies it" width="860">
+<a href="https://youtu.be/BJmXWwhXgSQ"><img src="docs/media/demo-preview.webp" alt="Scenes of the demo: the landing page, an admin adds an institution, the institution issues a credential and signs it in a wallet, the student shares it, an employer verifies it" width="860"></a>
 
-*Above: a preview of the demo film (3 min 19 s). The full film: link coming soon.
+*Above: a preview. The [full demo film](https://youtu.be/BJmXWwhXgSQ) (3 min 19 s, on YouTube) goes from adding an institution to issuing, sharing and verifying a credential.
 Recorded on the real application, with real transactions on the Stellar testnet.*
 
 </div>
@@ -507,7 +507,6 @@ The contract had our own [security review](contracts/SECURITY_AUDIT.md); an inde
 - **Owner key custody** for mainnet (multisig or HSM) is not decided ([options](docs/owner-key-custody.md)).
 - **Real-wallet acceptance tests:** real testnet transactions were signed with Albedo; the matrix for the other wallets is pending.
 - **On a phone,** claiming a credential needs WalletConnect to be configured.
-- **The demo film link** is coming soon.
 
 ## Repository
 
