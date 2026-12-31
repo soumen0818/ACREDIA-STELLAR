@@ -154,15 +154,28 @@ export async function POST(request: NextRequest) {
         // 5. Collision handling. A wallet already attached to an account has
         //    been claimed; failing here is what stops a second identity being
         //    created for the same person.
-        const { data: existingStudent } = await supabase
+        //    The wallet can be on several institutions' rosters (one entry each).
+        const { data: walletRows, error: walletRowsError } = await supabase
             .from('students')
             .select('id, email, auth_user_id, institution_id, status')
-            .eq('wallet_address', walletAddress)
-            .maybeSingle();
+            .eq('wallet_address', walletAddress);
 
-        if (existingStudent?.auth_user_id) {
+        if (walletRowsError) {
+            structuredLog('ERROR', 'Failed to load roster entries for claim', requestId, {
+                error: walletRowsError,
+            });
+            return NextResponse.json(
+                { success: false, error: 'Failed to complete the claim' },
+                { status: 500 },
+            );
+        }
+
+        const existingStudents = walletRows ?? [];
+        const claimedEntry = existingStudents.find((row) => row.auth_user_id);
+
+        if (claimedEntry) {
             await audit('claim_wallet_attempt', 'wallet_already_claimed', {
-                studentId: existingStudent.id,
+                studentId: claimedEntry.id,
             });
             return NextResponse.json(
                 {
@@ -209,23 +222,27 @@ export async function POST(request: NextRequest) {
             { onConflict: 'id' },
         );
 
-        // 7. Attach to the existing student record rather than duplicating it,
+        // 7. Attach to the existing roster entries rather than duplicating them,
         //    so an institution-provisioned student keeps their roster identity,
         //    their student id, and their institution.
         let studentId: string;
 
-        if (existingStudent) {
-            const { data: attached, error: attachError } = await supabase
+        if (existingStudents.length > 0) {
+            const claimedAt = new Date().toISOString();
+            const { data: attachedRows, error: attachError } = await supabase
                 .from('students')
                 .update({
                     auth_user_id: authUserId,
                     status: 'active',
-                    claimed_at: new Date().toISOString(),
-                    invite_accepted_at: new Date().toISOString(),
+                    claimed_at: claimedAt,
+                    invite_accepted_at: claimedAt,
                 })
-                .eq('id', existingStudent.id)
-                .select('id')
-                .single();
+                .in(
+                    'id',
+                    existingStudents.map((row) => row.id),
+                )
+                .select('id');
+            const attached = attachedRows?.[0];
 
             if (attachError || !attached) {
                 structuredLog('ERROR', 'Failed to attach claim to student record', requestId, {
@@ -267,7 +284,18 @@ export async function POST(request: NextRequest) {
         }
 
         // Backfill the credential's student_id where issuance only ever knew a
-        // wallet address, so the student's dashboard can find it.
+        // wallet address, so the student's dashboard can find it. Each credential
+        // goes to the entry at the institution that issued it; any left over
+        // (no entry at that institution) go to the first one, as before.
+        for (const row of existingStudents) {
+            if (!row.institution_id) continue;
+            await supabase
+                .from('credentials')
+                .update({ student_id: row.id })
+                .eq('student_wallet_address', walletAddress)
+                .eq('institution_id', row.institution_id)
+                .is('student_id', null);
+        }
         await supabase
             .from('credentials')
             .update({ student_id: studentId })
@@ -276,12 +304,12 @@ export async function POST(request: NextRequest) {
 
         await audit('claim_wallet_success', 'claimed', {
             studentId,
-            attachedToExisting: Boolean(existingStudent),
+            attachedToExisting: existingStudents.length > 0,
         });
 
         structuredLog('INFO', 'Wallet claim completed', requestId, {
             studentId,
-            attachedToExisting: Boolean(existingStudent),
+            attachedToExisting: existingStudents.length > 0,
         });
 
         return NextResponse.json({

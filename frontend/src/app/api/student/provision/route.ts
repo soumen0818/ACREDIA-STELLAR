@@ -68,31 +68,16 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 1. Check if a student profile already exists for this auth_user_id
-        const { data: existingByAuth, error: fetchAuthError } = await serviceClient
+        // An account can be on several institutions' rosters (one entry per
+        // institution). Sign-in links it to every entry carrying its verified
+        // email that no other account holds, so a roster entry added by a
+        // second institution shows up without a separate invite.
+        const STUDENT_COLUMNS = 'id, email, auth_user_id, wallet_address, institution_id';
+
+        const { data: byEmail, error: fetchEmailError } = await serviceClient
             .from('students')
-            .select('id, email, auth_user_id, wallet_address')
-            .eq('auth_user_id', authCheck.userId)
-            .maybeSingle();
-
-        if (fetchAuthError) {
-            structuredLog('ERROR', 'Error fetching student by auth_user_id', requestId, { error: fetchAuthError });
-            return NextResponse.json(
-                { success: false, error: 'Database error' },
-                { status: 500 },
-            );
-        }
-
-        if (existingByAuth) {
-            return NextResponse.json({ success: true, student: existingByAuth });
-        }
-
-        // 2. Check if a student profile already exists with this email
-        const { data: existingByEmail, error: fetchEmailError } = await serviceClient
-            .from('students')
-            .select('id, email, auth_user_id, wallet_address')
-            .eq('email', userEmail)
-            .maybeSingle();
+            .select(STUDENT_COLUMNS)
+            .eq('email', userEmail.toLowerCase());
 
         if (fetchEmailError) {
             structuredLog('ERROR', 'Error fetching student by email', requestId, { error: fetchEmailError });
@@ -102,32 +87,48 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        if (existingByEmail) {
-            // NEVER adopt a row belonging to a different auth_user_id
-            if (existingByEmail.auth_user_id && existingByEmail.auth_user_id !== authCheck.userId) {
-                return NextResponse.json(
-                    { success: false, error: 'This email address is already linked to another student account.' },
-                    { status: 409 },
-                );
-            }
-
-            // If the matching student row has a NULL auth_user_id, we can safely link/adopt it
-            const { data: updatedStudent, error: updateError } = await serviceClient
+        // NEVER adopt a row that belongs to a different account.
+        const adoptable = (byEmail ?? []).filter((row) => !row.auth_user_id);
+        for (const row of adoptable) {
+            const { error: linkError } = await serviceClient
                 .from('students')
                 .update({ auth_user_id: authCheck.userId })
-                .eq('id', existingByEmail.id)
-                .select('id, email, auth_user_id, wallet_address')
-                .maybeSingle();
+                .eq('id', row.id)
+                .is('auth_user_id', null);
 
-            if (updateError || !updatedStudent) {
-                structuredLog('ERROR', 'Error linking student profile', requestId, { error: updateError });
-                return NextResponse.json(
-                    { success: false, error: 'Failed to link student profile' },
-                    { status: 500 },
-                );
+            if (linkError) {
+                // e.g. the account already holds a different entry at the same
+                // institution. Leave this one for the institution to resolve
+                // rather than failing the whole sign-in.
+                structuredLog('WARN', 'Could not link a student roster entry', requestId, {
+                    studentId: row.id,
+                    error: linkError,
+                });
             }
+        }
 
-            return NextResponse.json({ success: true, student: updatedStudent });
+        const { data: linked, error: fetchAuthError } = await serviceClient
+            .from('students')
+            .select(STUDENT_COLUMNS)
+            .eq('auth_user_id', authCheck.userId);
+
+        if (fetchAuthError) {
+            structuredLog('ERROR', 'Error fetching student by auth_user_id', requestId, { error: fetchAuthError });
+            return NextResponse.json(
+                { success: false, error: 'Database error' },
+                { status: 500 },
+            );
+        }
+
+        if (linked && linked.length > 0) {
+            return NextResponse.json({ success: true, student: linked[0], students: linked });
+        }
+
+        if ((byEmail ?? []).some((row) => row.auth_user_id && row.auth_user_id !== authCheck.userId)) {
+            return NextResponse.json(
+                { success: false, error: 'This email address is already linked to another student account.' },
+                { status: 409 },
+            );
         }
 
         // 3. No student record exists for this account.

@@ -46,12 +46,20 @@ async function indexIssuedCredential(
         .maybeSingle();
     if (institutionError) throw institutionError;
 
-    const { data: stuData, error: studentError } = await supabase
-        .from('students')
-        .select('id')
-        .eq('wallet_address', student)
-        .maybeSingle();
-    if (studentError) throw studentError;
+    // A wallet can be on several institutions' rosters; the credential belongs
+    // to the entry at the institution that issued it.
+    let stuData: { id: string } | null = null;
+    if (instData?.id) {
+        const { data, error: studentError } = await supabase
+            .from('students')
+            .select('id')
+            .eq('institution_id', instData.id)
+            .eq('wallet_address', student)
+            .limit(1)
+            .maybeSingle();
+        if (studentError) throw studentError;
+        stuData = data;
+    }
 
     const { error } = await supabase.from('credentials').upsert(
         {

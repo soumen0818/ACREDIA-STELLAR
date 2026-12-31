@@ -313,3 +313,70 @@ describe('students: final policy and privilege state', () => {
         expect(rows[0].granted).toBe(true);
     });
 });
+
+describe('students: roster entries are unique per institution', () => {
+    // migration 20261231000000_students_unique_per_institution.sql
+    async function insertStudent(institutionId: string | null, email: string, wallet: string | null = null) {
+        return db.query(
+            `INSERT INTO public.students (name, email, wallet_address, institution_id, status, provisioning_origin)
+             VALUES ('Multi', $1, $2, $3, 'invited', $4)`,
+            [email, wallet, institutionId, institutionId ? 'institution' : 'claim'],
+        );
+    }
+
+    async function inRollback(run: () => Promise<void>) {
+        await db.query('BEGIN');
+        try {
+            await run();
+        } finally {
+            await db.query('ROLLBACK');
+        }
+    }
+
+    const WALLET = 'GMULTIROSTERWALLETXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
+
+    it('lets two institutions hold the same email and wallet', async () => {
+        await inRollback(async () => {
+            await insertStudent(UNI_A, 'multi@student.test', WALLET);
+            await expect(insertStudent(UNI_B, 'multi@student.test', WALLET)).resolves.toBeDefined();
+        });
+    });
+
+    it('refuses the same email twice at one institution', async () => {
+        await inRollback(async () => {
+            await insertStudent(UNI_A, 'twice@student.test');
+            await expect(insertStudent(UNI_A, 'twice@student.test')).rejects.toMatchObject({ code: '23505' });
+        });
+    });
+
+    it('refuses the same wallet twice at one institution', async () => {
+        await inRollback(async () => {
+            await insertStudent(UNI_A, 'one@student.test', WALLET);
+            await expect(insertStudent(UNI_A, 'two@student.test', WALLET)).rejects.toMatchObject({ code: '23505' });
+        });
+    });
+
+    it('keeps one claim-created entry per wallet', async () => {
+        await inRollback(async () => {
+            await insertStudent(null, 'claim-one@student.test', WALLET);
+            await expect(insertStudent(null, 'claim-two@student.test', WALLET)).rejects.toMatchObject({ code: '23505' });
+        });
+    });
+
+    it('lets one account hold entries at two institutions, but only one per institution', async () => {
+        await inRollback(async () => {
+            await db.query(
+                `INSERT INTO public.students (name, email, institution_id, auth_user_id, status, provisioning_origin)
+                 VALUES ('Alice at B', 'alice-b@student.test', $1, $2, 'active', 'institution')`,
+                [UNI_B, ALICE_USER],
+            );
+            await expect(
+                db.query(
+                    `INSERT INTO public.students (name, email, institution_id, auth_user_id, status, provisioning_origin)
+                     VALUES ('Alice again', 'alice-a2@student.test', $1, $2, 'active', 'institution')`,
+                    [UNI_A, ALICE_USER],
+                ),
+            ).rejects.toMatchObject({ code: '23505' });
+        });
+    });
+});

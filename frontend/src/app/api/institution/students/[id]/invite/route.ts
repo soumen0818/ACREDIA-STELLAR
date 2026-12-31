@@ -155,7 +155,10 @@ export async function POST(
                         full_name: student.name,
                         is_active: true,
                     },
-                    { onConflict: 'id' },
+                    // An existing account keeps its profile and role: the same
+                    // person may be staff elsewhere or an admin, and being added
+                    // to a roster must never change what they can do.
+                    { onConflict: 'id', ignoreDuplicates: true },
                 );
             }
         }

@@ -140,15 +140,17 @@ export async function PATCH(
                 const { data: clash } = await supabase
                     .from('students')
                     .select('id')
+                    .eq('institution_id', membership.institutionId)
                     .eq('wallet_address', wallet)
                     .neq('id', student.id)
+                    .limit(1)
                     .maybeSingle();
 
                 if (clash) {
                     return NextResponse.json(
                         {
                             success: false,
-                            error: 'That wallet address is already linked to another student.',
+                            error: 'That wallet address is already linked to another student on your roster.',
                         },
                         { status: 409 },
                     );
