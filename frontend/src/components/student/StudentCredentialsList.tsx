@@ -159,7 +159,7 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                     <Skeleton className="h-10 w-full" />
                 </div>
 
-                <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-4">
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="h-24 w-full rounded-lg" />
@@ -248,21 +248,21 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
             </div>
 
             <div
-                className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3"
+                className="mb-6 grid grid-cols-3 gap-2 sm:gap-4"
                 role="region"
                 aria-label="Credential statistics"
             >
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Total</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{total}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{total}</p>
                 </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{page} of {totalPages || 1}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{page} of {totalPages || 1}</p>
                 </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="min-w-0 rounded-xl border border-border bg-secondary/40 p-3 sm:p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Per page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{PAGE_SIZE}</p>
+                    <p className="mt-1 text-lg font-bold text-foreground sm:text-2xl">{PAGE_SIZE}</p>
                 </div>
             </div>
 
@@ -365,10 +365,10 @@ function CredentialCard({ credential }: { credential: Credential }) {
         <>
             <QRCodeModal open={showQRModal} onClose={() => setShowQRModal(false)} credential={credential} />
             <div className="rounded-xl border border-border p-5 transition-all hover:border-primary/30 hover:shadow-sm">
-                <div className="flex items-start justify-between">
-                    <div className="flex-1 space-y-3">
-                        <div className="flex items-center space-x-3">
-                            <Award className="h-5 w-5 text-primary" />
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <Award className="h-5 w-5 shrink-0 text-primary" />
                             <h3 className="font-semibold text-foreground">{metadata.credentialType || 'Credential'}</h3>
                             {credential.revoked ? (
                                 <Badge variant="destructive">Revoked</Badge>
@@ -378,7 +378,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
                                 <Badge className="border-success/25 bg-success/10 text-success">Active</Badge>
                             )}
                         </div>
-                        <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                             {metadata.degree && (
                                 <div className="flex items-center space-x-2">
                                     <GraduationCap className="h-4 w-4 text-muted-foreground" />
@@ -397,7 +397,8 @@ function CredentialCard({ credential }: { credential: Credential }) {
                                 <div>
                                     <span className="font-medium">GPA:</span> {metadata.gpa}
                                 </div>
-                            )}                            {metadata.institutionName && (
+                            )}
+                            {metadata.institutionName && (
                                 <div className="flex items-center space-x-2">
                                     <Building2 className="h-4 w-4 text-muted-foreground" />
                                     <span>{metadata.institutionName}</span>
@@ -427,7 +428,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
                             />
                         )}
                     </div>
-                    <div className="ml-4 flex flex-col space-y-2">
+                    <div className="flex shrink-0 flex-row flex-wrap gap-2 sm:flex-col">
                         <Button onClick={() => setShowQRModal(true)} variant="outline" size="sm">
                             <QrCode className="mr-1 h-4 w-4" />QR Code
                         </Button>
@@ -444,11 +445,11 @@ function CredentialCard({ credential }: { credential: Credential }) {
                             {downloading ? 'Preparing...' : 'Download VC (.json)'}
                         </Button>
                         {blockchainUrl && (
-                            <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
-                                <Button variant="outline" size="sm" className="w-full">
+                            <Button asChild variant="outline" size="sm">
+                                <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
                                     <ExternalLink className="mr-1 h-4 w-4" />Blockchain
-                                </Button>
-                            </a>
+                                </a>
+                            </Button>
                         )}
                     </div>
                 </div>

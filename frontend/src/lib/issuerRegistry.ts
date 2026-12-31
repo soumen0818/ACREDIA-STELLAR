@@ -52,12 +52,20 @@ export async function fetchVerifiedIssuers(client: SupabaseClient): Promise<Publ
     }));
 }
 
-/** An anon-key client: the registry is public data under RLS. */
+/**
+ * A server-only client for the registry. Server-side only: it uses the service
+ * role, because no RLS policy lets anonymous visitors read `institutions`, and
+ * one should not: row-level policies cannot hide columns, so an anon policy
+ * would expose every verified institution's email and settings through the
+ * public REST API. The public surface is instead exactly the columns
+ * `fetchVerifiedIssuers` selects. With the anon key this list was always empty.
+ */
 export function createRegistryClient(fetchImpl?: typeof fetch): SupabaseClient | null {
-    const { url, anonKey } = runtimeConfig.supabase;
-    if (!url || !anonKey) return null;
+    const { url } = runtimeConfig.supabase;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceRoleKey) return null;
 
-    return createClient(url, anonKey, {
+    return createClient(url, serviceRoleKey, {
         auth: { persistSession: false, autoRefreshToken: false },
         ...(fetchImpl ? { global: { fetch: fetchImpl } } : {}),
     });

@@ -266,7 +266,7 @@ export function AuthorizeIssuer() {
                     <li>
                         You must be the <strong>contract owner</strong> to authorize other wallets
                     </li>
-                    <li>Contract owner: the wallet that deployed the CredentialNFT contract</li>
+                    <li>Contract owner: the address shown above (ownership can be transferred, so it is not always the deployer)</li>
                     <li>After authorization, the wallet can issue credentials immediately</li>
                     <li>You can authorize multiple institution wallets</li>
                 </ul>

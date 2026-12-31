@@ -86,7 +86,10 @@ export async function POST(request: NextRequest) {
 
         const studentEmail = credential.students?.email || credential.metadata?.credentialData?.studentEmail;
         if (!studentEmail) {
-            return NextResponse.json({ success: false, error: 'Student email not available' }, { status: 400 });
+            // Credentials for students who are not on the roster carry no email
+            // (it is never written into the public credential metadata). That
+            // is a normal case, not a failed request: skip the email.
+            return NextResponse.json({ success: true, sent: false, reason: 'no_student_email' });
         }
 
         const appUrl = getSiteUrl();

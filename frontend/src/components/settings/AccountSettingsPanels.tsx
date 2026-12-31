@@ -141,9 +141,15 @@ export function AccountSettingsPanels() {
                             <li>
                                 <strong className="text-foreground">Your credentials</strong> — they
                                 stay valid and verifiable, so anyone you have already shared them
-                                with can still check them. Your institution keeps your student
-                                record; to have it corrected or removed, contact your institution.
-                                If you need access again later, your institution can re-invite you.
+                                with can still check them.
+                            </li>
+                            <li>
+                                <strong className="text-foreground">Your institution&apos;s student
+                                record</strong> — your name, email and student reference on its
+                                roster stay with your institution as part of its academic records.
+                                To have that record corrected or removed,
+                                contact your institution. If you need access again later, your
+                                institution can re-invite you.
                             </li>
                             <li>
                                 <strong className="text-foreground">On-chain records</strong> —

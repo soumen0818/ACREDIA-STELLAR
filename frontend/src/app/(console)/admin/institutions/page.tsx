@@ -398,9 +398,12 @@ function InstitutionsContent() {
                                             className="transition-colors hover:bg-secondary/40"
                                         >
                                             <td className="px-5 py-4">
-                                                <p className="font-semibold text-foreground">
+                                                <Link
+                                                    href={`/admin/institutions/${institution.id}`}
+                                                    className="font-semibold text-foreground hover:text-primary hover:underline"
+                                                >
                                                     {institution.name}
-                                                </p>
+                                                </Link>
                                                 <p className="text-xs text-muted-foreground">
                                                     {institution.email}
                                                 </p>

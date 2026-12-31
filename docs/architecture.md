@@ -12,7 +12,7 @@ How Acredia is put together, what each component is responsible for, and how dat
 graph TD
     U["Student · Institution · Verifier"]
     FE["Next.js App (React 19)"]
-    FW["Stellar Wallet (Freighter, xBull, Lobstr, …)"]
+    FW["Stellar Wallet (Varial, xBull, Lobstr, …)"]
     API["Next.js API Routes (server)"]
     AUTH["Supabase Auth"]
     DB[("Supabase Postgres + RLS")]
@@ -61,7 +61,7 @@ Acredia manages the PostgreSQL schema, seed data, and backups using the **Supaba
 - **Migrations**: The database schema is defined as versioned migrations in `frontend/supabase/migrations/`. 
   - To apply migrations locally, run `npx supabase db push` or simply `npx supabase start`.
   - To create a new migration: `npx supabase migration new <descriptive-name>`.
-- **Seed Data**: Dummy users, institutions, and credentials for local development are managed in `frontend/supabase/seed.sql`. When starting a local Supabase environment, the seed data is populated automatically.
+- **Seed Data**: `frontend/supabase/seed.sql` only initialises the indexer cursor. Accounts, institutions and credentials cannot be faked (each needs a real Auth user, wallet and on-chain transaction), so the file's header lists the steps to create them through the app locally.
 - **Backups & Restore**: Automated logical backups can be run via npm scripts:
   - `npm run db:backup` -> Dumps the current `public` schema and data into `frontend/supabase/backups/`.
   - `npm run db:restore path/to/backup.sql` -> Restores a logical dump to the database (requires `psql` or the Supabase CLI).

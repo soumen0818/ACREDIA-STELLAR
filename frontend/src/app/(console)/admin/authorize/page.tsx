@@ -32,8 +32,10 @@ function AuthorizeContent() {
                                 This wallet cannot authorize issuers
                             </h3>
                             <p className="mt-1.5 text-sm text-muted-foreground">
-                                Only the contract owner can grant issuing rights. Connect the wallet
-                                that deployed the contract and try again.
+                                Only the contract owner can grant issuing rights. If the owner is a
+                                multisig account, build and sign <span className="font-mono">authorize_issuer</span>{' '}
+                                with the owner&apos;s key holders (see the deployment runbook), then paste the
+                                transaction hash on the institution&apos;s page under Admin → Institutions.
                             </p>
                             <p className="mt-3 text-xs text-muted-foreground">
                                 Connected:{' '}

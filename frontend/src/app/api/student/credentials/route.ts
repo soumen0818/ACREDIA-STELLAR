@@ -7,6 +7,7 @@ import {
 } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
+import { sanitizeOrFilterTerm } from '@/lib/postgrestSearch';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,8 +101,8 @@ export async function GET(request: NextRequest) {
         if (status === 'revoked') query = query.eq('revoked', true);
         if (dateFrom) query = query.gte('issued_at', dateFrom);
         if (dateTo)   query = query.lte('issued_at', dateTo + 'T23:59:59Z');
-        if (search.trim()) {
-            const term = search.trim();
+        const term = sanitizeOrFilterTerm(search);
+        if (term) {
             query = query.or(
                 `token_id.ilike.%${term}%,` +
                 `metadata->credentialData->>institutionName.ilike.%${term}%,` +

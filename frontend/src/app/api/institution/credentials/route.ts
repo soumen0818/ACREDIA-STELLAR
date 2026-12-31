@@ -7,6 +7,7 @@ import {
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { captureException } from '@/lib/debug';
 import { resolveInstitutionForUser } from '@/lib/institutionMembership';
+import { sanitizeOrFilterTerm } from '@/lib/postgrestSearch';
 
 // Coarse per-IP guard applied before auth to prevent anonymous floods from
 // driving Supabase token verification on this potentially expensive query.
@@ -86,8 +87,8 @@ export async function GET(request: NextRequest) {
         if (status === 'revoked') query = query.eq('revoked', true);
         if (dateFrom) query = query.gte('issued_at', dateFrom);
         if (dateTo)   query = query.lte('issued_at', dateTo + 'T23:59:59Z');
-        if (search.trim()) {
-            const term = search.trim();
+        const term = sanitizeOrFilterTerm(search);
+        if (term) {
             query = query.or(
                 `token_id.ilike.%${term}%,` +
                 `metadata->credentialData->>studentName.ilike.%${term}%,` +

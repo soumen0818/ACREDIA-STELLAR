@@ -124,7 +124,7 @@ export default function ClaimPage() {
                 if (signError instanceof WalletCapabilityError) {
                     setError(
                         `${signError.walletName} cannot sign messages, which is how this page proves you own the wallet. ` +
-                            'Reconnect with a wallet that supports message signing — Freighter, xBull, Lobstr or Hana all do.',
+                            'Reconnect with a wallet that supports message signing — Varial (formerly Freighter), xBull, Lobstr or Hana all do.',
                     );
                     return;
                 }
@@ -255,7 +255,7 @@ export default function ClaimPage() {
                             <p className="mt-1">
                                 Claiming works by signing a short message to prove you own this
                                 wallet, and {walletName ?? 'this wallet'} does not support that.
-                                Disconnect and reconnect with Freighter, xBull, Lobstr or Hana —
+                                Disconnect and reconnect with Varial (formerly Freighter), xBull, Lobstr or Hana —
                                 all of which do.
                             </p>
                         </div>

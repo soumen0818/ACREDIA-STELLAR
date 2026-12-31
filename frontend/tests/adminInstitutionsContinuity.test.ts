@@ -106,12 +106,52 @@ describe('POST /api/admin/institutions — provisioning record', () => {
 
         expect(response.status).toBe(201);
         expect(tables.institutions.at(-1)).toMatchObject({ provisioning_origin: 'admin' });
+        // The column was dropped (migration 20261121000000); writing it made
+        // PostgREST reject every new institution (PGRST204).
+        expect(tables.institutions.at(-1)).not.toHaveProperty('auth_user_id');
         expect(tables.institution_users.at(-1)).toMatchObject({
             auth_user_id: 'poc-user',
             role: 'owner',
             status: 'invited',
             invite_expires_at: expect.any(String),
         });
+    });
+});
+
+describe('POST /api/admin/institutions — failed POC link', () => {
+    it('removes the institution again instead of leaving one nobody can sign in to', async () => {
+        const db = createFakeSupabase(tables);
+        (db.client.auth.admin as unknown as Record<string, unknown>).createUser = vi.fn(async () => ({
+            data: { user: { id: 'poc-user' } },
+            error: null,
+        }));
+        const realFrom = db.client.from;
+        db.client.from = vi.fn((table: string) => {
+            const builder = realFrom(table) as unknown as Record<string, unknown>;
+            if (table === 'institution_users') {
+                builder.upsert = () => Promise.resolve({ data: null, error: { message: 'insert failed' } });
+            }
+            return builder;
+        }) as unknown as typeof db.client.from;
+        mockGetServiceRoleClient.mockReturnValue(db.client);
+        const before = tables.institutions.length;
+
+        const response = await POST(
+            new NextRequest('https://acredia.test/api/admin/institutions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: 'Half University',
+                    pocName: 'Pat Contact',
+                    pocEmail: 'pat@half.test',
+                    walletAddress: 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU',
+                }),
+            }),
+        );
+
+        expect(response.status).toBe(500);
+        expect(tables.institutions).toHaveLength(before);
+        expect(tables.institutions.some((row) => row.name === 'Half University')).toBe(false);
     });
 });
 

@@ -301,6 +301,19 @@ export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team
         });
     });
 
+    // The issue form checks the roster before review. The browser suite starts
+    // with an empty roster; adding or updating a student simply succeeds.
+    await page.route('**/api/institution/students**', async (route) => {
+        const method = route.request().method();
+        const body =
+            method === 'GET'
+                ? { success: true, students: [], total: 0, page: 0, pageSize: 50 }
+                : method === 'POST'
+                  ? { success: true, created: [], rejected: [], summary: { requested: 1, created: 1, rejected: 0 } }
+                  : { success: true };
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+
     // The list route only — `/api/admin/institutions/:id` is a different page.
     await page.route('**/api/admin/institutions', async (route) => {
         const state = await readE2eState(page);

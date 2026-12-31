@@ -1,4 +1,5 @@
 import { buildConfirmationLink } from '@/lib/authFlow';
+import { generateOnboardingLink } from '@/lib/onboardingLink';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
@@ -124,15 +125,25 @@ export async function POST(
                 : `${origin}/auth/confirm?next=/auth/reset-password`;
 
         // 3. Generate single-use link via Supabase Auth Admin API
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-            type: linkType,
-            email: institution.email,
-            options: {
+        //    An invite for an account that already exists (the POC was created
+        //    at provisioning) falls back to a recovery link to the same page.
+        let actionLink: string | null;
+        let linkError: unknown;
+        if (linkType === 'invite') {
+            ({ link: actionLink, error: linkError } = await generateOnboardingLink(
+                supabase,
+                institution.email,
                 redirectTo,
-            },
-        });
-
-        const actionLink = buildConfirmationLink(redirectTo, linkType, linkData?.properties?.hashed_token);
+            ));
+        } else {
+            const generated = await supabase.auth.admin.generateLink({
+                type: linkType,
+                email: institution.email,
+                options: { redirectTo },
+            });
+            linkError = generated.error;
+            actionLink = buildConfirmationLink(redirectTo, linkType, generated.data?.properties?.hashed_token);
+        }
         if (linkError || !actionLink) {
             structuredLog('ERROR', 'Supabase link generation failed', requestId, {
                 error: linkError,
@@ -143,7 +154,7 @@ export async function POST(
                 {
                     success: false,
                     error:
-                        linkError?.message ||
+                        (linkError instanceof Error && linkError.message) ||
                         'Failed to generate recovery link. Ensure the user exists in authentication.',
                 },
                 { status: 500 },

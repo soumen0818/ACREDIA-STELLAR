@@ -5,7 +5,7 @@ import { CREDENTIAL_DOCUMENTS_BUCKET } from '@/lib/credentialDocuments';
 import { unixSecondsToIso } from '@/lib/credentialStatus';
 import { freshnessFields, readOnChainStatus } from '@/lib/onChainStatus';
 import { isShareToken, verifyStoredCredential } from '@/lib/sharedCredential';
-import { enforceRateLimit, getRateLimiterMode } from '@/lib/rateLimit';
+import { enforceRateLimit, isRateLimiterConfigured } from '@/lib/rateLimit';
 import { writeVerificationAuditLog, type VerificationResultType } from '@/lib/verificationAudit';
 import { captureException } from '@/lib/debug';
 
@@ -85,7 +85,7 @@ export async function GET(
         // Issue #229: fail closed in production without a shared rate limiter.
         if (
             process.env.NODE_ENV === 'production' &&
-            getRateLimiterMode() === 'in-memory-unconfigured'
+            !isRateLimiterConfigured()
         ) {
             return NextResponse.json(
                 { success: false, error: 'Server configuration error' },

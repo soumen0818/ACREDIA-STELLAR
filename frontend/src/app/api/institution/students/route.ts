@@ -6,6 +6,7 @@ import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
 import { isValidStellarAddress } from '@/lib/contracts';
 import { MAX_STUDENT_IMPORT_ROWS } from '@/lib/studentRosterImport';
+import { sanitizeOrFilterTerm } from '@/lib/postgrestSearch';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,9 +157,8 @@ export async function GET(request: NextRequest) {
         }
 
         if (search) {
-            // Escape PostgREST's `or` delimiters so a search term can never
-            // break out of the filter expression it is embedded in.
-            const safe = search.replace(/[,()\\]/g, ' ').trim();
+            // A search term can never break out of the filter expression.
+            const safe = sanitizeOrFilterTerm(search);
             if (safe) {
                 query = query.or(
                     `name.ilike.%${safe}%,email.ilike.%${safe}%,student_ref.ilike.%${safe}%,wallet_address.ilike.%${safe}%`,
@@ -219,7 +219,9 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 {
                     success: false,
-                    error: 'Invalid student payload',
+                    // The first field problem ("Not a valid Stellar address") tells the
+                    // user what to fix; the full list stays in `details`.
+                    error: parsed.error.issues[0]?.message ?? 'Invalid student payload',
                     details: parsed.error.flatten(),
                 },
                 { status: 400 },

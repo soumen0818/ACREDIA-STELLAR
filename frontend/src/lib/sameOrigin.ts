@@ -35,6 +35,19 @@ function getAllowedOrigins(request: NextRequest): Set<string> {
         parseOrigin(request.nextUrl?.origin) ?? parseOrigin(request.url);
     if (requestOrigin) {
         allowed.add(requestOrigin);
+
+        // Next can report the hostname it was started with rather than the one
+        // the browser used (e.g. `next dev` says localhost while the page is on
+        // 127.0.0.1). The Host header is written by the user's browser and always
+        // names this app, so a cross-site page cannot steer it; pair it with the
+        // request's own scheme so an http Origin never matches an https app.
+        const host = request.headers?.get('host')?.trim();
+        if (host) {
+            const hostOrigin = parseOrigin(`${new URL(requestOrigin).protocol}//${host}`);
+            if (hostOrigin) {
+                allowed.add(hostOrigin);
+            }
+        }
     }
 
     const configuredOrigin = getConfiguredSiteOrigin();

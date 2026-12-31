@@ -52,7 +52,11 @@ test('issues, verifies, and revokes a credential', async ({ page }) => {
     await expect(page.getByText('diploma.pdf')).toBeVisible();
 
     await page.locator('form').getByRole('button', { name: 'Issue Credential' }).click();
-    await expect(page.getByRole('dialog', { name: 'Review Credential' })).toBeVisible();
+    const review = page.getByRole('dialog', { name: 'Review Credential' });
+    await expect(review).toBeVisible();
+    // No email was entered, so the student cannot be put on the roster; the
+    // review says so instead of issuing a credential that belongs to nobody silently.
+    await expect(review.getByText(/not on your roster, and there is no email/)).toBeVisible();
     await page.getByRole('button', { name: 'Confirm and Sign' }).click();
 
     await institutionNav.getByRole('link', { name: /Issued credentials/ }).click();

@@ -24,6 +24,21 @@ export type RateLimiterMode =
 /** Current limiter backend mode for this serverless instance. */
 let currentMode: RateLimiterMode = 'in-memory-unconfigured';
 
+/**
+ * True when the shared (Upstash) limiter is configured for this deployment.
+ *
+ * Use this, not `getRateLimiterMode()`, to decide whether to fail closed: the
+ * mode only becomes 'distributed' after the first successful Redis round-trip,
+ * so on a fresh serverless instance it still reads 'in-memory-unconfigured'
+ * and a mode check would refuse the very first request of a correctly
+ * configured production deployment.
+ */
+export function isRateLimiterConfigured(): boolean {
+    return Boolean(
+        process.env.UPSTASH_REDIS_REST_URL?.trim() && process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+    );
+}
+
 /** Returns the active limiter mode. Safe to call from any server context. */
 export function getRateLimiterMode(): RateLimiterMode {
     return currentMode;

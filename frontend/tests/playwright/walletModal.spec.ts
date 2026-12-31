@@ -15,7 +15,7 @@ for (const mobile of [false, true]) {
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
         await expect(dialog.getByText('Albedo', { exact: true })).toBeVisible();
-        await expect(dialog.getByText('Freighter', { exact: true })).toBeVisible();
+        await expect(dialog.getByText('Varial', { exact: true })).toBeVisible();
         await expect(dialog.getByText('HOT Wallet', { exact: true })).toHaveCount(0);
         const controls = dialog.locator('button:visible, a[href]:visible');
         await expect(controls.first()).toBeFocused();

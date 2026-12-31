@@ -75,7 +75,11 @@ export async function PATCH(
         const parsed = patchSchema.safeParse(body);
         if (!parsed.success) {
             return NextResponse.json(
-                { success: false, error: 'Invalid update', details: parsed.error.flatten() },
+                {
+                    success: false,
+                    error: parsed.error.issues[0]?.message ?? 'Invalid update',
+                    details: parsed.error.flatten(),
+                },
                 { status: 400 },
             );
         }

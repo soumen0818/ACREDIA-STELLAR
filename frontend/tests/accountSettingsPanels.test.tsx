@@ -54,6 +54,12 @@ describe('account removal on the Settings screen', () => {
         expect(html).toContain(encodeURIComponent('person@example.test'));
     });
 
+    it('tells students their institution keeps its roster record and who to ask', () => {
+        const html = render('student');
+        expect(html).toContain('name, email and student reference');
+        expect(html).toContain('contact your institution');
+    });
+
     it('shows neither option while the role is still loading', () => {
         const html = render('loading');
         expect(html).not.toContain('Delete my account');

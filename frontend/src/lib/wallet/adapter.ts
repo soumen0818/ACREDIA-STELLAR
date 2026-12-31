@@ -2,7 +2,7 @@
  * The one module allowed to import a concrete wallet library.
  *
  * Implements {@link WalletAdapter} over Stellar Wallets Kit, which gives
- * Acredia Freighter, xBull, Albedo, Rabet, Lobstr, Hana, Klever, OneKey
+ * Acredia Varial (formerly Freighter), xBull, Albedo, Rabet, Lobstr, Hana, Klever, OneKey
  * and Bitget through a single API instead of the Freighter-only lock-in that
  * was an adoption ceiling for a product whose whole promise is universal,
  * lifelong access (ACREDIA-STELLAR#272).
@@ -51,7 +51,8 @@ const SELECTED_WALLET_STORAGE_KEY = 'acredia.wallet.selectedId';
 
 /** Human-readable names, so no user-facing copy has to hardcode "Freighter". */
 const WALLET_NAMES: Record<string, string> = {
-    [WALLET_IDS.FREIGHTER]: 'Freighter',
+    [WALLET_IDS.VARIAL]: 'Varial',
+    [WALLET_IDS.FREIGHTER]: 'Varial (formerly Freighter)',
     [WALLET_IDS.XBULL]: 'xBull',
     [WALLET_IDS.ALBEDO]: 'Albedo',
     [WALLET_IDS.RABET]: 'Rabet',
@@ -105,7 +106,14 @@ function kitNetwork(): string {
 function readStoredWalletId(): string | null {
     if (typeof window === 'undefined') return null;
     try {
-        return window.localStorage.getItem(SELECTED_WALLET_STORAGE_KEY);
+        const stored = window.localStorage.getItem(SELECTED_WALLET_STORAGE_KEY);
+        // Freighter is now Varial: carry a choice saved before the rename over
+        // instead of silently forgetting it.
+        if (stored === WALLET_IDS.FREIGHTER) {
+            window.localStorage.setItem(SELECTED_WALLET_STORAGE_KEY, WALLET_IDS.VARIAL);
+            return WALLET_IDS.VARIAL;
+        }
+        return stored;
     } catch {
         // Private browsing / storage disabled. Not being able to remember the
         // choice is a smaller problem than refusing to connect at all.
@@ -193,7 +201,7 @@ async function loadWalletConnectModule() {
 async function loadKit(): Promise<Kit> {
     const [
         { StellarWalletsKit },
-        { FreighterModule },
+        { VarialModule },
         { xBullModule },
         { AlbedoModule },
         { RabetModule },
@@ -206,7 +214,7 @@ async function loadKit(): Promise<Kit> {
         import('@creit.tech/stellar-wallets-kit'),
         // Per-wallet subpaths, so the wallets we do not register (Ledger,
         // Trezor, D'Cent, Scopuly…) never enter the bundle.
-        import('@creit.tech/stellar-wallets-kit/modules/freighter'),
+        import('@creit.tech/stellar-wallets-kit/modules/varial'),
         import('@creit.tech/stellar-wallets-kit/modules/xbull'),
         import('@creit.tech/stellar-wallets-kit/modules/albedo'),
         import('@creit.tech/stellar-wallets-kit/modules/rabet'),
@@ -230,7 +238,7 @@ async function loadKit(): Promise<Kit> {
     const extensionModules = mobile
         ? []
         : [
-              new FreighterModule(),
+              new VarialModule(),
               new xBullModule(),
               new RabetModule(),
               new LobstrModule(),
