@@ -27,6 +27,72 @@ function makeRequest(urlStr: string, method: string = 'POST'): NextRequest {
     });
 }
 
+type StudentRow = {
+    id: string;
+    email: string;
+    auth_user_id: string | null;
+    wallet_address: string | null;
+    institution_id: string | null;
+};
+
+/**
+ * An in-memory `students` table: select().eq(column, value) resolves the
+ * matching rows; update(patch).eq('id', …).is('auth_user_id', null) applies the
+ * patch only while the row is still unclaimed, like the real conditional update.
+ */
+function studentsTable(rows: StudentRow[]) {
+    const update = vi.fn((patch: Partial<StudentRow>) => {
+        const filters: Array<(row: StudentRow) => boolean> = [];
+        const builder = {
+            eq: (column: keyof StudentRow, value: unknown) => {
+                filters.push((row) => row[column] === value);
+                return builder;
+            },
+            is: (column: keyof StudentRow, value: null) => {
+                filters.push((row) => row[column] === value);
+                return builder;
+            },
+            then: (resolve: (value: { error: null }) => unknown) => {
+                rows.filter((row) => filters.every((f) => f(row))).forEach((row) => Object.assign(row, patch));
+                return Promise.resolve({ error: null }).then(resolve);
+            },
+        };
+        return builder;
+    });
+    const insert = vi.fn();
+    const from = vi.fn((table: string) => {
+        if (table !== 'students') throw new Error(`Unexpected table: ${table}`);
+        return {
+            select: () => ({
+                eq: async (column: keyof StudentRow, value: unknown) => ({
+                    data: rows.filter((row) => row[column] === value).map((row) => ({ ...row })),
+                    error: null,
+                }),
+            }),
+            update,
+            insert,
+        };
+    });
+    return { from, update, insert, rows };
+}
+
+function verifiedUser(id: string, email: string) {
+    return vi.fn().mockResolvedValue({
+        data: { user: { id, email, email_confirmed_at: '2026-06-29T12:00:00Z', user_metadata: {} } },
+        error: null,
+    });
+}
+
+function provisionAs(userId: string, email: string, rows: StudentRow[]) {
+    mockRequireAuthenticatedRequest.mockResolvedValue({ ok: true, userId });
+    const table = studentsTable(rows);
+    mockGetServiceRoleClient.mockReturnValue({
+        auth: { admin: { getUserById: verifiedUser(userId, email) } },
+        from: table.from,
+    });
+    return table;
+}
+
 describe('Student Identity & Provisioning Security Tests', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -83,212 +149,83 @@ describe('Student Identity & Provisioning Security Tests', () => {
     });
 
     it('returns 409 Conflict when the student record is already linked to another auth_user_id', async () => {
-        mockRequireAuthenticatedRequest.mockResolvedValue({
-            ok: true,
-            userId: 'attacker-auth-id',
-        });
-
-        const mockGetUserById = vi.fn().mockResolvedValue({
-            data: {
-                user: {
-                    id: 'attacker-auth-id',
-                    email: 'victim@example.com',
-                    email_confirmed_at: '2026-06-29T12:00:00Z',
-                    user_metadata: { name: 'Attacker' }
-                }
-            },
-            error: null
-        });
-
-        // 1. Check if profile exists by auth_user_id: returns null (doesn't exist)
-        const mockMaybeSingleByAuth = vi.fn().mockResolvedValue({ data: null, error: null });
-        // 2. Check if profile exists by email: returns victim's profile linked to victim's auth_user_id
-        const mockMaybeSingleByEmail = vi.fn().mockResolvedValue({
-            data: {
+        const table = provisionAs('attacker-auth-id', 'victim@example.com', [
+            {
                 id: 'student-victim-id',
                 email: 'victim@example.com',
                 auth_user_id: 'victim-auth-id',
-                wallet_address: 'GVictimWallet'
+                wallet_address: 'GVictimWallet',
+                institution_id: 'inst-a',
             },
-            error: null
-        });
+        ]);
 
-        const mockFrom = vi.fn((table: string) => {
-            if (table === 'students') {
-                return {
-                    select: vi.fn(() => ({
-                        eq: vi.fn((column: string) => ({
-                            maybeSingle: column === 'auth_user_id' ? mockMaybeSingleByAuth : mockMaybeSingleByEmail
-                        }))
-                    }))
-                };
-            }
-            throw new Error(`Unexpected table: ${table}`);
-        });
-
-        mockGetServiceRoleClient.mockReturnValue({
-            auth: {
-                admin: {
-                    getUserById: mockGetUserById
-                }
-            },
-            from: mockFrom
-        });
-
-        const req = makeRequest('http://localhost/api/student/provision');
-        const res = await provisionPOST(req);
+        const res = await provisionPOST(makeRequest('http://localhost/api/student/provision'));
         const payload = await res.json();
 
         expect(res.status).toBe(409);
         expect(payload.success).toBe(false);
         expect(payload.error).toContain('already linked to another student account');
+        expect(table.rows[0].auth_user_id).toBe('victim-auth-id');
     });
 
     it('successfully links/adopts an unlinked student record if user email is verified', async () => {
-        mockRequireAuthenticatedRequest.mockResolvedValue({
-            ok: true,
-            userId: 'new-auth-id',
-        });
-
-        const mockGetUserById = vi.fn().mockResolvedValue({
-            data: {
-                user: {
-                    id: 'new-auth-id',
-                    email: 'student@example.com',
-                    email_confirmed_at: '2026-06-29T12:00:00Z',
-                    user_metadata: { name: 'Student Name' }
-                }
-            },
-            error: null
-        });
-
-        const mockMaybeSingleByAuth = vi.fn().mockResolvedValue({ data: null, error: null });
-        const mockMaybeSingleByEmail = vi.fn().mockResolvedValue({
-            data: {
+        const table = provisionAs('new-auth-id', 'student@example.com', [
+            {
                 id: 'pre-created-student-id',
                 email: 'student@example.com',
                 auth_user_id: null,
-                wallet_address: null
+                wallet_address: null,
+                institution_id: 'inst-a',
             },
-            error: null
-        });
+        ]);
 
-        const mockUpdate = vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-                select: vi.fn().mockReturnValue({
-                    maybeSingle: vi.fn().mockResolvedValue({
-                        data: {
-                            id: 'pre-created-student-id',
-                            email: 'student@example.com',
-                            auth_user_id: 'new-auth-id',
-                            wallet_address: null
-                        },
-                        error: null
-                    })
-                })
-            })
-        });
-
-        const mockFrom = vi.fn((table: string) => {
-            if (table === 'students') {
-                return {
-                    select: vi.fn(() => ({
-                        eq: vi.fn((column: string) => ({
-                            maybeSingle: column === 'auth_user_id' ? mockMaybeSingleByAuth : mockMaybeSingleByEmail
-                        }))
-                    })),
-                    update: mockUpdate
-                };
-            }
-            throw new Error(`Unexpected table: ${table}`);
-        });
-
-        mockGetServiceRoleClient.mockReturnValue({
-            auth: {
-                admin: {
-                    getUserById: mockGetUserById
-                }
-            },
-            from: mockFrom
-        });
-
-        const req = makeRequest('http://localhost/api/student/provision');
-        const res = await provisionPOST(req);
+        const res = await provisionPOST(makeRequest('http://localhost/api/student/provision'));
         const payload = await res.json();
 
         expect(res.status).toBe(200);
         expect(payload.success).toBe(true);
         expect(payload.student.auth_user_id).toBe('new-auth-id');
-        expect(mockUpdate).toHaveBeenCalledWith({ auth_user_id: 'new-auth-id' });
+        expect(table.update).toHaveBeenCalledWith({ auth_user_id: 'new-auth-id' });
+    });
+
+    it('links an account to its roster entries at every institution', async () => {
+        const table = provisionAs('maya-auth-id', 'maya@example.com', [
+            { id: 'at-a', email: 'maya@example.com', auth_user_id: 'maya-auth-id', wallet_address: null, institution_id: 'inst-a' },
+            { id: 'at-b', email: 'maya@example.com', auth_user_id: null, wallet_address: null, institution_id: 'inst-b' },
+        ]);
+
+        const res = await provisionPOST(makeRequest('http://localhost/api/student/provision'));
+        const payload = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(payload.students.map((row: StudentRow) => row.id).sort()).toEqual(['at-a', 'at-b']);
+        expect(table.rows.every((row) => row.auth_user_id === 'maya-auth-id')).toBe(true);
+    });
+
+    it('links its own entries but never one another account holds', async () => {
+        const table = provisionAs('maya-auth-id', 'maya@example.com', [
+            { id: 'theirs', email: 'maya@example.com', auth_user_id: 'other-auth-id', wallet_address: null, institution_id: 'inst-a' },
+            { id: 'mine', email: 'maya@example.com', auth_user_id: null, wallet_address: null, institution_id: 'inst-b' },
+        ]);
+
+        const res = await provisionPOST(makeRequest('http://localhost/api/student/provision'));
+
+        expect(res.status).toBe(200);
+        expect(table.rows.find((row) => row.id === 'theirs')?.auth_user_id).toBe('other-auth-id');
+        expect(table.rows.find((row) => row.id === 'mine')?.auth_user_id).toBe('maya-auth-id');
     });
 
     it('never creates a student record: self-registration was removed (Issue #239)', async () => {
-        mockRequireAuthenticatedRequest.mockResolvedValue({
-            ok: true,
-            userId: 'brand-new-id',
-        });
+        const table = provisionAs('brand-new-id', 'brandnew@example.com', []);
 
-        const mockGetUserById = vi.fn().mockResolvedValue({
-            data: {
-                user: {
-                    id: 'brand-new-id',
-                    email: 'brandnew@example.com',
-                    email_confirmed_at: '2026-06-29T12:00:00Z',
-                    user_metadata: { name: 'Brand New' }
-                }
-            },
-            error: null
-        });
-
-        const mockMaybeSingleByAuth = vi.fn().mockResolvedValue({ data: null, error: null });
-        const mockMaybeSingleByEmail = vi.fn().mockResolvedValue({ data: null, error: null });
-
-        const mockInsert = vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                    data: {
-                        id: 'new-student-uuid',
-                        email: 'brandnew@example.com',
-                        auth_user_id: 'brand-new-id',
-                        wallet_address: null
-                    },
-                    error: null
-                })
-            })
-        });
-
-        const mockFrom = vi.fn((table: string) => {
-            if (table === 'students') {
-                return {
-                    select: vi.fn(() => ({
-                        eq: vi.fn((column: string) => ({
-                            maybeSingle: column === 'auth_user_id' ? mockMaybeSingleByAuth : mockMaybeSingleByEmail
-                        }))
-                    })),
-                    insert: mockInsert
-                };
-            }
-            throw new Error(`Unexpected table: ${table}`);
-        });
-
-        mockGetServiceRoleClient.mockReturnValue({
-            auth: {
-                admin: {
-                    getUserById: mockGetUserById
-                }
-            },
-            from: mockFrom
-        });
-
-        const req = makeRequest('http://localhost/api/student/provision');
-        const res = await provisionPOST(req);
+        const res = await provisionPOST(makeRequest('http://localhost/api/student/provision'));
         const payload = await res.json();
 
         // A student record is created by their institution (Issue #241) or by
         // a wallet claim (Issue #243) — never by the account holder asking.
         expect(res.status).toBe(404);
         expect(payload.success).toBe(false);
-        expect(mockInsert).not.toHaveBeenCalled();
+        expect(table.insert).not.toHaveBeenCalled();
         // The response points at the route that can actually help them.
         expect(payload.claimUrl).toBe('/claim');
     });
@@ -303,8 +240,7 @@ describe('Student Identity & Provisioning Security Tests', () => {
             if (table === 'students') {
                 return {
                     select: vi.fn().mockReturnThis(),
-                    eq: vi.fn().mockReturnThis(),
-                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                    eq: vi.fn().mockResolvedValue({ data: [], error: null }),
                 };
             }
             throw new Error(`Unexpected table: ${table}`);

@@ -65,15 +65,16 @@ describe('student credentials API — permission boundaries', () => {
             error: null,
         });
 
+        // An account may hold roster entries at several institutions.
         const mockStudentChain = {
             select: vi.fn().mockReturnThis(),
-            eq:     vi.fn().mockReturnThis(),
-            maybeSingle: vi.fn().mockResolvedValue({ data: STUDENT_ROW, error: null }),
+            eq:     vi.fn().mockResolvedValue({ data: [STUDENT_ROW], error: null }),
         };
 
         const mockCredChain = {
             select: vi.fn().mockReturnThis(),
             eq:     vi.fn().mockReturnThis(),
+            in:     vi.fn().mockReturnThis(),
             order:  vi.fn().mockReturnThis(),
             range:  mockRange,
         };
@@ -90,14 +91,10 @@ describe('student credentials API — permission boundaries', () => {
         expect(response.status).toBe(200);
         expect(payload.success).toBe(true);
 
-        // Credentials query must be scoped to the resolved student id,
+        // Credentials query must be scoped to the caller's own roster entries,
         // not any id supplied by the caller
-        const eqCalls = mockCredChain.eq.mock.calls;
-        const studentIdCall = eqCalls.find((c: unknown[]) => c[0] === 'student_id');
-        expect(studentIdCall).toBeDefined();
-        if (studentIdCall) {
-            expect(studentIdCall[1]).toBe('student-111');
-        }
+        expect(mockStudentChain.eq).toHaveBeenCalledWith('auth_user_id', 'auth-user-abc');
+        expect(mockCredChain.in).toHaveBeenCalledWith('student_id', ['student-111']);
     });
 
     it('returns empty result for authenticated user with no student row', async () => {
@@ -109,8 +106,7 @@ describe('student credentials API — permission boundaries', () => {
         mockGetServiceRoleClient.mockReturnValue({
             from: vi.fn(() => ({
                 select: vi.fn().mockReturnThis(),
-                eq:     vi.fn().mockReturnThis(),
-                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                eq:     vi.fn().mockResolvedValue({ data: [], error: null }),
                 auth: { admin: { getUserById: vi.fn().mockResolvedValue({ data: { user: null } }) } },
             })),
             auth: {

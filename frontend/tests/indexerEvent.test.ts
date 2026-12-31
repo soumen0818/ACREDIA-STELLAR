@@ -44,7 +44,10 @@ function credentialIssued(expiresAt: bigint | null) {
             student: new Address(STUDENT).toScVal(),
             issuer: new Address(ISSUER).toScVal(),
             credential_hash: xdr.ScVal.scvBytes(Buffer.alloc(32, 1)),
-            expires_at: expiresAt === null ? xdr.ScVal.scvVoid() : nativeToScVal(expiresAt, { type: 'u64' }),
+            expires_at:
+                expiresAt === null
+                    ? xdr.ScVal.scvVoid()
+                    : nativeToScVal(expiresAt, { type: 'u64' }),
         }),
     );
 }
@@ -62,26 +65,42 @@ function issuerEvent(name: string) {
 
 /** A Supabase stand-in that records every write. */
 function database(options: { updateCount?: number; error?: Error | null } = {}) {
-    const upsert = vi.fn(async (_row: unknown, _options?: unknown) => ({ error: options.error ?? null }));
-    const updateEq = vi.fn(async () => ({ count: options.updateCount ?? 1, error: options.error ?? null }));
+    const upsert = vi.fn(async (_row: unknown, _options?: unknown) => ({
+        error: options.error ?? null,
+    }));
+    const updateEq = vi.fn(async () => ({
+        count: options.updateCount ?? 1,
+        error: options.error ?? null,
+    }));
     const update = vi.fn(() => ({ eq: updateEq }));
     const lookups: Array<[string, string, unknown]> = [];
-    const from = vi.fn((table: string) => ({
-        select: () => ({
+    const from = vi.fn((table: string) => {
+        // Chainable like PostgREST: every .eq() is recorded as a lookup.
+        const query = {
             eq: (column: string, value: unknown) => {
                 lookups.push([table, column, value]);
-                return {
-                    maybeSingle: async () => ({
-                        data: { id: table === 'institutions' ? 'inst-1' : 'student-1' },
-                        error: null,
-                    }),
-                };
+                return query;
             },
-        }),
+            limit: () => query,
+            maybeSingle: async () => ({
+                data: { id: table === 'institutions' ? 'inst-1' : 'student-1' },
+                error: null,
+            }),
+        };
+        return {
+            select: () => query,
+            upsert,
+            update,
+        };
+    });
+    return {
+        client: { from } as unknown as SupabaseClient,
+        from,
         upsert,
         update,
-    }));
-    return { client: { from } as unknown as SupabaseClient, from, upsert, update, updateEq, lookups };
+        updateEq,
+        lookups,
+    };
 }
 
 describe('indexer: credential_issued', () => {
@@ -91,6 +110,8 @@ describe('indexer: credential_issued', () => {
 
         expect(db.lookups).toEqual([
             ['institutions', 'wallet_address', ISSUER],
+            // A wallet can be on several rosters; only the issuer's counts.
+            ['students', 'institution_id', 'inst-1'],
             ['students', 'wallet_address', STUDENT],
         ]);
         expect(db.upsert).toHaveBeenCalledWith(
@@ -152,9 +173,9 @@ describe('indexer: revocation events', () => {
 
     it('propagates database errors so the event is retried', async () => {
         const db = database({ updateCount: 0, error: new Error('database unavailable') });
-        await expect(processEvent(revocation('credential_revoked', 'issuer'), db.client)).rejects.toThrow(
-            'database unavailable',
-        );
+        await expect(
+            processEvent(revocation('credential_revoked', 'issuer'), db.client),
+        ).rejects.toThrow('database unavailable');
     });
 });
 
@@ -174,10 +195,19 @@ describe('indexer: issuer events', () => {
 describe('indexer: other events', () => {
     it.each([
         // Summaries: each batch row also emits credential_issued.
-        ['batch_issued', contractEvent([symbol('batch_issued'), new Address(ISSUER).toScVal()], dataMap({}))],
+        [
+            'batch_issued',
+            contractEvent([symbol('batch_issued'), new Address(ISSUER).toScVal()], dataMap({})),
+        ],
         ['paused', contractEvent([symbol('paused')], dataMap({}))],
         // The previous contract's names; nothing emits them any more.
-        ['cred_iss', contractEvent([symbol('cred_iss'), nativeToScVal(BigInt(1), { type: 'u64' })], dataMap({}))],
+        [
+            'cred_iss',
+            contractEvent(
+                [symbol('cred_iss'), nativeToScVal(BigInt(1), { type: 'u64' })],
+                dataMap({}),
+            ),
+        ],
     ])('ignores %s', async (_name, event) => {
         const db = database();
         await processEvent(event, db.client);

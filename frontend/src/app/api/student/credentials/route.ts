@@ -64,14 +64,13 @@ export async function GET(request: NextRequest) {
         const dateTo   = searchParams.get('dateTo')   ?? '';
         const offset   = (page - 1) * pageSize;
 
-        // ── Resolve student row ───────────────────────────────────────────────
-        const { data: initialStudentRow, error: studentError } = await supabase
+        // ── Resolve the account's roster entries ─────────────────────────────
+        // One per institution the student is enrolled with; the dashboard shows
+        // the credentials issued against all of them.
+        const { data: studentRows, error: studentError } = await supabase
             .from('students')
-            .select('id, wallet_address')
-            .eq('auth_user_id', authCheck.userId)
-            .maybeSingle();
-
-        const studentRow = initialStudentRow;
+            .select('id')
+            .eq('auth_user_id', authCheck.userId);
 
         if (studentError) {
             structuredLog('ERROR', 'Error fetching student row', requestId, { error: studentError });
@@ -81,7 +80,8 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        if (!studentRow?.id) {
+        const studentIds = (studentRows ?? []).map((row) => row.id as string);
+        if (studentIds.length === 0) {
             return NextResponse.json({ success: true, credentials: [], total: 0, page, pageSize, totalPages: 0 });
         }
 
@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
                  metadata_schema_version, hash_algorithm, issued_at, revoked, institution:institutions(name)`,
                 { count: 'exact' }
             )
-            .eq('student_id', studentRow.id)
+            .in('student_id', studentIds)
             .order('issued_at', { ascending: false })
             .range(offset, offset + pageSize - 1);
 

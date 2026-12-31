@@ -59,7 +59,14 @@ export async function resolveRoleAndMembership(
     const institutionId = await resolveInstitutionIdForUser(client, userId);
     if (institutionId) return { role: 'institution', institutionId };
 
-    const { data } = await client.from('students').select('id').eq('auth_user_id', userId).maybeSingle();
+    // An account can hold roster entries at several institutions; any one
+    // makes it a student.
+    const { data } = await client
+        .from('students')
+        .select('id')
+        .eq('auth_user_id', userId)
+        .limit(1)
+        .maybeSingle();
     return { role: data?.id ? 'student' : 'unprovisioned', institutionId: null };
 }
 

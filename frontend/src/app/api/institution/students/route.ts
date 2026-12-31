@@ -236,10 +236,21 @@ export async function POST(request: NextRequest) {
         const emails = students.map((s) => s.email.toLowerCase());
         const wallets = students.map((s) => s.walletAddress).filter(Boolean) as string[];
 
+        // Checked against this institution's roster only. Another institution
+        // may have the same student, and saying so would tell this one who is
+        // on someone else's roster.
         const [{ data: emailRows }, { data: walletRows }] = await Promise.all([
-            supabase.from('students').select('email').in('email', emails),
+            supabase
+                .from('students')
+                .select('email')
+                .eq('institution_id', auth.institutionId)
+                .in('email', emails),
             wallets.length
-                ? supabase.from('students').select('wallet_address').in('wallet_address', wallets)
+                ? supabase
+                      .from('students')
+                      .select('wallet_address')
+                      .eq('institution_id', auth.institutionId)
+                      .in('wallet_address', wallets)
                 : Promise.resolve({ data: [] as Array<{ wallet_address: string }> }),
         ]);
 
@@ -259,7 +270,7 @@ export async function POST(request: NextRequest) {
             if (takenEmails.has(email)) {
                 rejected.push({
                     email: student.email,
-                    error: 'A student with this email already exists.',
+                    error: 'This email is already on your roster.',
                 });
                 continue;
             }
@@ -267,7 +278,7 @@ export async function POST(request: NextRequest) {
             if (student.walletAddress && takenWallets.has(student.walletAddress)) {
                 rejected.push({
                     email: student.email,
-                    error: 'This wallet address is already linked to another student.',
+                    error: 'This wallet address is already linked to another student on your roster.',
                 });
                 continue;
             }
